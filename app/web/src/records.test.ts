@@ -11,9 +11,9 @@ test('record states and severities read as words', () => {
 
 test('a written name suggests one person, or nobody when unsure', () => {
   const people = [
-    { userId: 'a', displayName: 'Su Ling Tan', email: 'suling.tan@example.org' },
-    { userId: 'b', displayName: 'Daniel Wong', email: 'daniel@example.org' },
-    { userId: 'c', displayName: 'Daniel Lee', email: 'jlee@example.org' },
+    { userId: 'a', displayName: 'Su Ling Tan', email: 'suling.tan@example.com' },
+    { userId: 'b', displayName: 'Daniel Wong', email: 'daniel@example.com' },
+    { userId: 'c', displayName: 'Daniel Lee', email: 'jlee@example.com' },
   ];
   assert.equal(likelyAssignee('Ms Su Ling', people), 'a');
   assert.equal(likelyAssignee('Mr Daniel', people), null, 'two people called Daniel');
