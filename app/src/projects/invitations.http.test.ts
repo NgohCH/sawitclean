@@ -13,9 +13,9 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
   beforeEach(async () => {
     t = await startTestApp();
     const admin = await seedUser(t.pool, 'admin@example.org', 'enterprise_administrator');
-    await t.pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES ($1, 'example.org', $2, now())`, [uuidv7(), admin]);
-    await seedUser(t.pool, 'pm@example.org');
-    pm = await t.signIn('pm@example.org');
+    await t.pool.query(`INSERT INTO eligible_domains (id, domain, added_by, added_at) VALUES ($1, 'example.com', $2, now())`, [uuidv7(), admin]);
+    await seedUser(t.pool, 'pm@example.com');
+    pm = await t.signIn('pm@example.com');
     projectId = await seedProject(t.pool, { members: [{ userId: pm.userId, role: 'pm' }] });
   });
   afterEach(async () => {
@@ -32,64 +32,64 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     const bad = await invite({ email: 'someone@gmail.com' });
     assert.equal(bad.status, 400);
     assert.equal(bad.body.message, 'That address is not in an eligible organisation domain.');
-    const made = await invite({ email: 'Lee@example.org' });
+    const made = await invite({ email: 'Lee@EXAMPLE.com' });
     assert.equal(made.status, 201);
-    assert.equal(made.body.invitation.email, 'lee@example.org');
+    assert.equal(made.body.invitation.email, 'lee@example.com');
     assert.equal(Date.parse(made.body.invitation.expiresAt) - Date.parse(made.body.invitation.issuedAt), 7 * 24 * 3600 * 1000, 'exactly seven days');
     assert.equal(made.body.invitation.token, undefined, 'the token is never returned');
-    assert.match(t.sender.lastInvitation('lee@example.org'), /^http:\/\/localhost:3000\/#\/invitations\/[A-Za-z0-9_-]{43}$/);
-    const shown = await t.anonymous('GET', `/invitations/by-token/${tokenFor('lee@example.org')}`);
+    assert.match(t.sender.lastInvitation('lee@example.com'), /^http:\/\/localhost:3000\/#\/invitations\/[A-Za-z0-9_-]{43}$/);
+    const shown = await t.anonymous('GET', `/invitations/by-token/${tokenFor('lee@example.com')}`);
     assert.equal(shown.status, 200);
     assert.deepEqual(Object.keys(shown.body.invitation).sort(), ['email', 'expiresAt', 'expiresOn', 'kind', 'projectName', 'role', 'startsOn', 'status']);
   });
 
   test('a new person requests a code, signs in and accepts; the membership follows the invitation dates', async () => {
-    await invite({ email: 'lee@example.org', displayName: 'Lee Wong', startsOn: '2026-12-01' });
-    const lee = await t.signIn('lee@example.org');
+    await invite({ email: 'lee@example.com', displayName: 'Lee Wong', startsOn: '2026-12-01' });
+    const lee = await t.signIn('lee@example.com');
     assert.equal((await t.pool.query(`SELECT role, display_name FROM users WHERE id = $1`, [lee.userId])).rows[0].display_name, 'Lee Wong');
-    const ok = await lee.request('POST', `/invitations/by-token/${tokenFor('lee@example.org')}/accept`);
+    const ok = await lee.request('POST', `/invitations/by-token/${tokenFor('lee@example.com')}/accept`);
     assert.equal(ok.status, 200);
     assert.equal(ok.body.membership.state, 'scheduled');
     assert.equal((await lee.request('GET', `/projects/${projectId}`)).status, 404, 'no access before the start date');
-    const again = await lee.request('POST', `/invitations/by-token/${tokenFor('lee@example.org')}/accept`);
+    const again = await lee.request('POST', `/invitations/by-token/${tokenFor('lee@example.com')}/accept`);
     assert.equal(again.status, 409);
     assert.equal(again.body.message, 'This invitation link is no longer valid.');
   });
 
   test('an existing account accepts and is Active today', async () => {
-    await seedUser(t.pool, 'sam@example.org');
-    await invite({ email: 'sam@example.org' });
-    const sam = await t.signIn('sam@example.org');
-    const r = await sam.request('POST', `/invitations/by-token/${tokenFor('sam@example.org')}/accept`);
+    await seedUser(t.pool, 'sam@example.com');
+    await invite({ email: 'sam@example.com' });
+    const sam = await t.signIn('sam@example.com');
+    const r = await sam.request('POST', `/invitations/by-token/${tokenFor('sam@example.com')}/accept`);
     assert.equal(r.body.membership.state, 'active');
     assert.equal((await sam.request('GET', `/projects/${projectId}`)).status, 200);
   });
 
   test('an address without an invitation or account still gets no code', async () => {
-    await t.anonymous('POST', '/auth/request-code', { email: 'nobody@example.org' });
-    assert.throws(() => t.sender.lastCode('nobody@example.org'));
-    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM users WHERE email = 'nobody@example.org'`)).rows[0].n, 0);
+    await t.anonymous('POST', '/auth/request-code', { email: 'nobody@example.com' });
+    assert.throws(() => t.sender.lastCode('nobody@example.com'));
+    assert.equal((await t.pool.query(`SELECT count(*)::int AS n FROM users WHERE email = 'nobody@example.com'`)).rows[0].n, 0);
   });
 
   test('decline, revoke and resend', async () => {
-    await invite({ email: 'lee@example.org' });
-    const first = tokenFor('lee@example.org');
+    await invite({ email: 'lee@example.com' });
+    const first = tokenFor('lee@example.com');
     t.clock.advanceSeconds(60); // so the resend is issued later; ids are not ordered within one millisecond
     const resent = await pm.request('POST', `/invitations/${(await t.pool.query(`SELECT id FROM invitations`)).rows[0].id}/resend`);
     assert.equal(resent.status, 201);
-    const second = tokenFor('lee@example.org');
+    const second = tokenFor('lee@example.com');
     assert.notEqual(first, second);
-    const lee = await t.signIn('lee@example.org');
+    const lee = await t.signIn('lee@example.com');
     const old = await lee.request('POST', `/invitations/by-token/${first}/accept`);
     assert.equal(old.status, 409);
     assert.equal(old.body.message, 'This invitation link is no longer valid.');
     assert.equal((await lee.request('POST', `/invitations/by-token/${second}/decline`)).status, 200);
     assert.equal((await t.pool.query(`SELECT status FROM invitations ORDER BY issued_at, id`)).rows.map((r) => r.status).join(','), 'replaced,declined');
 
-    await invite({ email: 'kim@example.org' });
-    const kimInvitation = (await t.pool.query(`SELECT id FROM invitations WHERE email = 'kim@example.org'`)).rows[0].id;
+    await invite({ email: 'kim@example.com' });
+    const kimInvitation = (await t.pool.query(`SELECT id FROM invitations WHERE email = 'kim@example.com'`)).rows[0].id;
     assert.equal((await pm.request('POST', `/invitations/${kimInvitation}/revoke`)).status, 200);
-    const kim = await t.signIn('kim@example.org').catch(() => null);
+    const kim = await t.signIn('kim@example.com').catch(() => null);
     assert.equal(kim, null, 'a revoked invitation no longer opens sign-in for a new address');
   });
 
@@ -98,35 +98,35 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
     const expiryOf = async (email: string) =>
       ((await t.pool.query(`SELECT expires_at FROM invitations WHERE email = $1`, [email])).rows[0].expires_at as Date).getTime();
 
-    await seedUser(t.pool, 'sam@example.org');
-    await invite({ email: 'sam@example.org' });
-    const samToken = tokenFor('sam@example.org');
-    t.clock.ms = (await expiryOf('sam@example.org')) - 1000 - SIGN_IN_STEP;
-    const sam = await t.signIn('sam@example.org');
+    await seedUser(t.pool, 'sam@example.com');
+    await invite({ email: 'sam@example.com' });
+    const samToken = tokenFor('sam@example.com');
+    t.clock.ms = (await expiryOf('sam@example.com')) - 1000 - SIGN_IN_STEP;
+    const sam = await t.signIn('sam@example.com');
     assert.equal((await sam.request('POST', `/invitations/by-token/${samToken}/accept`)).status, 200, 'one second before expiry');
 
     t.clock.ms = Date.UTC(2026, 10, 9, 3, 0, 0);
-    pm = await t.signIn('pm@example.org');
-    await invite({ email: 'kim@example.org' });
-    const kimToken = tokenFor('kim@example.org');
-    t.clock.ms = (await expiryOf('kim@example.org')) - SIGN_IN_STEP;
-    const kim = await t.signIn('kim@example.org');
+    pm = await t.signIn('pm@example.com');
+    await invite({ email: 'kim@example.com' });
+    const kimToken = tokenFor('kim@example.com');
+    t.clock.ms = (await expiryOf('kim@example.com')) - SIGN_IN_STEP;
+    const kim = await t.signIn('kim@example.com');
     const late = await kim.request('POST', `/invitations/by-token/${kimToken}/accept`);
     assert.equal(late.status, 409, 'exactly at expiry');
     assert.equal(late.body.message, 'This invitation has expired. Ask for a new one.');
   });
 
   test('acceptance is refused while Deferred or Closed, after the domain is removed, and for a different signed-in address', async () => {
-    await seedUser(t.pool, 'sam@example.org');
-    await seedUser(t.pool, 'other@example.org');
-    await invite({ email: 'sam@example.org' });
-    const token = tokenFor('sam@example.org');
-    const other = await t.signIn('other@example.org');
+    await seedUser(t.pool, 'sam@example.com');
+    await seedUser(t.pool, 'other@example.com');
+    await invite({ email: 'sam@example.com' });
+    const token = tokenFor('sam@example.com');
+    const other = await t.signIn('other@example.com');
     const wrong = await other.request('POST', `/invitations/by-token/${token}/accept`);
     assert.equal(wrong.status, 403);
     assert.equal(wrong.body.message, 'This invitation was sent to a different email address.');
 
-    const sam = await t.signIn('sam@example.org');
+    const sam = await t.signIn('sam@example.com');
     await t.pool.query(`UPDATE projects SET status = 'deferred' WHERE id = $1`, [projectId]);
     const deferred = await sam.request('POST', `/invitations/by-token/${token}/accept`);
     assert.equal(deferred.status, 409);
@@ -139,11 +139,11 @@ describe('project invitations', { skip: SKIP_NO_DB }, () => {
   });
 
   test('a Member cannot invite, and nobody can invite while the project is Deferred', async () => {
-    await seedUser(t.pool, 'mem@example.org');
-    const mem = await t.signIn('mem@example.org');
+    await seedUser(t.pool, 'mem@example.com');
+    const mem = await t.signIn('mem@example.com');
     await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'member', '2026-11-01')`, [uuidv7(), projectId, mem.userId]);
-    assert.equal((await mem.request('POST', `/projects/${projectId}/invitations`, { email: 'x@example.org', role: 'member', startsOn: '2026-11-09' })).status, 403);
+    assert.equal((await mem.request('POST', `/projects/${projectId}/invitations`, { email: 'x@example.com', role: 'member', startsOn: '2026-11-09' })).status, 403);
     await t.pool.query(`UPDATE projects SET status = 'deferred' WHERE id = $1`, [projectId]);
-    assert.equal((await invite({ email: 'y@example.org' })).status, 403);
+    assert.equal((await invite({ email: 'y@example.com' })).status, 403);
   });
 });
