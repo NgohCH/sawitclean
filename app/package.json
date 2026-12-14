@@ -48,7 +48,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
     "@nestjs/common": "12.4.0",
-    "@nestjs/core": "12.4.0",
+    "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
     "docx": "9.15.2",
     "exceljs": "4.4.0",
