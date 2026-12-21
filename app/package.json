@@ -1,7 +1,7 @@
 {
   "name": "kainow-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0-rc.1",
   "description": "Kainow MVP application: NestJS API and pg-boss worker on PostgreSQL.",
   "license": "AGPL-3.0-only",
   "author": "Ngoh Chee Hung",

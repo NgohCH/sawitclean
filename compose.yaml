@@ -5,7 +5,7 @@ x-kainow: &kainow
   build:
     context: ./app
     target: runtime
-  image: kainow-app:0.0.0
+  image: kainow-app:0.1.0-rc.1
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]
@@ -152,7 +152,7 @@ services:
     build:
       context: ./app
       target: ops
-    image: kainow-ops:0.0.0
+    image: kainow-ops:0.1.0-rc.1
     profiles: [ops]
     restart: "no"
     command: ["node", "-e", "console.log('Run a command: node dist/ops/<name>-cli.js')"]
@@ -192,7 +192,7 @@ services:
     build:
       context: ./app
       target: updater
-    image: kainow-updater:0.0.0
+    image: kainow-updater:0.1.0-rc.1
     profiles: [updater]
     restart: "no"
     read_only: true
@@ -224,7 +224,7 @@ services:
     build:
       context: ./app
       target: updater
-    image: kainow-updater:0.0.0
+    image: kainow-updater:0.1.0-rc.1
     profiles: [updater]
     restart: unless-stopped
     read_only: true
@@ -248,7 +248,7 @@ services:
   proxy:
     build:
       context: ./proxy
-    image: kainow-proxy:0.0.0
+    image: kainow-proxy:0.1.0-rc.1
     profiles: [proxy]
     restart: unless-stopped
     read_only: true
