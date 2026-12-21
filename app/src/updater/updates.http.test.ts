@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -6,6 +8,9 @@ import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { OperationsState } from '../ops/state';
 import { seedUser } from '../testing/projects';
+
+// Every release changes this, so the test reads it instead of naming it.
+const VERSION = (JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8')) as { version: string }).version;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -59,7 +64,7 @@ describe('updates API', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(`INSERT INTO updater_ticks (id, at, did, running_tag, key_fingerprint) VALUES ($1, $2, 'idle', 'v0.0.0', 'SHA256:abc')`, [uuidv7(), now()]);
     let g = await admin.request('GET', '/admin/updates');
     assert.equal(g.status, 200, JSON.stringify(g.body));
-    assert.equal(g.body.running, '0.0.0');
+    assert.equal(g.body.running, VERSION);
     assert.equal(g.body.keyFingerprint, 'SHA256:abc');
     assert.equal(g.body.available.tag, 'v1.0.0');
     assert.match(g.body.available.releaseUrl, /^https:\/\/github\.com\/.+\/releases\/tag\/v1\.0\.0$/);
