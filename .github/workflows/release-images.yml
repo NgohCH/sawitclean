@@ -1,0 +1,153 @@
+name: Release images
+
+# Theme G: on a signed release tag, build the four images, push them to GitHub's registry, scan them, and list their
+# fingerprints in images-vX.Y.Z.txt. The PO then signs that list as images/vX.Y.Z on the PO's own PC
+# (scripts/release-images.mjs); this workflow never holds the release key. Every action is pinned by commit.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Build, push and scan the release images
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+      REGISTRY: ghcr.io/ngohch
+    steps:
+      # No token is left in the checkout's git settings: nothing later needs to push, and the image builds read this folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only a release tag, annotated and signed with a key in this commit's release/release-signers, makes images.
+      - name: Check the release tag
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'; then
+            echo "::error::$TAG is not a release tag (vX.Y.Z or vX.Y.Z-rc.N)."
+            exit 1
+          fi
+          # The checkout may hold only a lightweight copy of the tag; fetch the tag object itself.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
+            echo "::error::$TAG is not an annotated tag."
+            exit 1
+          fi
+          if [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG does not point at the commit that was checked out."
+            exit 1
+          fi
+          # verify-tag must succeed and say Good; its output goes to a file outside the checkout, so no capture hides a failure.
+          status=0
+          git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release/release-signers -c gpg.ssh.program=ssh-keygen \
+            verify-tag --raw "$TAG" > "$RUNNER_TEMP/verify-tag.out" 2>&1 || status=$?
+          if [ "$status" -ne 0 ] || ! grep -q '^Good "git" signature for kainow-release' "$RUNNER_TEMP/verify-tag.out"; then
+            echo "::error::$TAG is not signed by a key in release/release-signers."
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Sign in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+      # The docker-container builder reports the pushed manifest's fingerprint in the metadata file.
+      - name: Build and push the images
+        run: |
+          docker buildx create --use --driver docker-container --name kainow
+          build() { # <name> <context> [target]
+            name=$1 context=$2 target=${3:-}
+            docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+              ${target:+--target "$target"} \
+              -t "$REGISTRY/$name:$VERSION" --metadata-file "$name.json" --push "$context"
+            digest=$(jq -r '."containerimage.digest"' "$name.json")
+            if ! printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              echo "::error::No fingerprint for $name."
+              exit 1
+            fi
+            docker buildx imagetools inspect "$REGISTRY/$name@$digest" > /dev/null
+            echo "$name $REGISTRY/$name@$digest" >> images.lines
+          }
+          build kainow-app app runtime
+          build kainow-ops app ops
+          build kainow-updater app updater
+          build kainow-proxy proxy
+          {
+            echo "Images for $TAG"
+            echo "commit $GITHUB_SHA"
+            echo
+            cat images.lines
+          } > "images-$TAG.txt"
+          while read -r name ref; do echo "${name//-/_}=$ref"; done < images.lines >> "$GITHUB_ENV"
+
+      # The same scan and findings as the image scan in security.yml, on each pushed image by its fingerprint.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.kainow_app }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.kainow_ops }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.kainow_updater }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.kainow_proxy }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      # Only after every scan passed: the run's result, which scripts/release-images.mjs downloads and the PO signs.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ env.TAG }}
+          path: images-${{ env.TAG }}.txt
+          if-no-files-found: error
+      - name: Add the list to the run summary
+        run: |
+          {
+            echo '```'
+            cat "images-$TAG.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

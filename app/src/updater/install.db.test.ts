@@ -168,12 +168,50 @@ describe('installing an update (database)', { skip: SKIP_NO_DB }, () => {
       { action: 'resumed', reason: null },
     ]);
     assert.deepEqual((await pool.query(`SELECT action, subject_id, detail FROM audit_events WHERE action LIKE 'ops.update_%'`)).rows, [
-      { action: 'ops.update_succeeded', subject_id: u.id, detail: { tag: 'v1.1.0' } },
+      { action: 'ops.update_succeeded', subject_id: u.id, detail: { tag: 'v1.1.0', images: 'built' } },
     ]);
     assert.equal(await count(`SELECT count(*)::int AS n FROM notifications WHERE kind = 'update_succeeded' AND urgent`), 1);
     const states = (await pool.query(`SELECT detail FROM update_changes WHERE update_id = $1 ORDER BY at, id`, [u.id])).rows.map((x) => x.detail.to);
     assert.deepEqual(states, ['installing', 'succeeded']);
     assert.equal(head, COMMIT);
+  });
+
+  // The preparation's `images` step, as prepare.ts records it (an earlier try of the same update may leave several rows).
+  async function seedImagesStep(id: string, outcome: 'passed' | 'skipped', at: Date) {
+    await pool.query(
+      `INSERT INTO update_steps (id, update_id, step, started_at, finished_at, outcome) VALUES ($1, $2, 'images', $3, $3, $4)`,
+      [uuidv7(), id, at, outcome],
+    );
+  }
+  const auditedImages = async (id: string) =>
+    (await pool.query(`SELECT detail FROM audit_events WHERE action = 'ops.update_succeeded' AND subject_id = $1`, [id])).rows.map((r) => r.detail);
+
+  test('the audit says images: pulled when the latest images step passed', async () => {
+    const u = await seedUpdate();
+    await seedImagesStep(u.id, 'passed', new Date(NOW.getTime() - 3_600_000));
+    assert.equal(await installUpdate(deps(), u), 'succeeded');
+    assert.deepEqual(await auditedImages(u.id), [{ tag: 'v1.1.0', images: 'pulled' }]);
+  });
+
+  test('the audit says images: built when the images step was skipped', async () => {
+    const u = await seedUpdate();
+    await seedImagesStep(u.id, 'skipped', new Date(NOW.getTime() - 3_600_000));
+    assert.equal(await installUpdate(deps(), u), 'succeeded');
+    assert.deepEqual(await auditedImages(u.id), [{ tag: 'v1.1.0', images: 'built' }]);
+  });
+
+  test('the audit reads the latest images step of the update, not an earlier try', async () => {
+    const u = await seedUpdate();
+    await seedImagesStep(u.id, 'passed', new Date(NOW.getTime() - 7_200_000));
+    await seedImagesStep(u.id, 'skipped', new Date(NOW.getTime() - 3_600_000));
+    assert.equal(await installUpdate(deps(), u), 'succeeded');
+    assert.deepEqual(await auditedImages(u.id), [{ tag: 'v1.1.0', images: 'built' }]);
+  });
+
+  test('the audit says images: built for an update prepared before images existed (no images step)', async () => {
+    const u = await seedUpdate();
+    assert.equal(await installUpdate(deps(), u), 'succeeded');
+    assert.deepEqual(await auditedImages(u.id), [{ tag: 'v1.1.0', images: 'built' }]);
   });
 
   test('a low database-disk reading taken during the update puts Kainow in protective mode when maintenance ends (M4)', async () => {
@@ -443,7 +481,7 @@ describe('installing an update (database)', { skip: SKIP_NO_DB }, () => {
 
   test('a row still preparing more than 60 minutes after its start ends failed_before_install build_timeout and notifies', async () => {
     const u = await seedUpdate('preparing', new Date(NOW.getTime() - 61 * 60_000));
-    const pd: PrepareDeps = { pool, runner, installDir: dir, projectName: 'kainow', now: () => NOW, log: (l) => lines.push(l), statfs: () => ({ total: 1e12, free: 1e12 }) };
+    const pd: PrepareDeps = { pool, runner, installDir: dir, projectName: 'kainow', now: () => NOW, log: (l) => lines.push(l), statfs: () => ({ total: 1e12, free: 1e12 }), imagesMode: 'build' };
     const out = await runTick({ ...pd, prepare: (x) => prepareUpdate(pd, x), install: async () => undefined });
     assert.equal(out.did, 'failed', 'M6: a preparation that ended failed is not recorded as prepared');
     const r = await row(u.id);

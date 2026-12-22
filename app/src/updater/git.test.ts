@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { gitToolsMissing, makeReleaseRepos, type Key, type ReleaseRepos } from '../testing/git-releases';
-import { fetchCandidate, signersAt, verifyCandidate, workingTreeState } from './git';
+import { fetchCandidate, fetchImagesTag, git, signersAt, verifyCandidate, verifyImagesTag, workingTreeState } from './git';
 
 let skip: string | false = false;
 let r: ReleaseRepos;
@@ -199,4 +199,82 @@ t('workingTreeState names the release tag at HEAD', async () => {
   const st = await workingTreeState(r.pub);
   assert.equal(st.clean, true);
   assert.equal(st.headTag, 'v3.0.1');
+});
+
+// Images tags (theme G): a second signed tag `images/vX.Y.Z` on the release commit lists the image fingerprints.
+// These tests tag commits made above, so HEAD and the release tags stay as the tests above left them.
+const commitOf = async (tag: string) => (await git(r.pub, ['rev-parse', `${tag}^{commit}`])).stdout.trim();
+const imagesList = (version: string, commit: string) => [
+  `Images for v${version}`,
+  `commit ${commit}`,
+  '',
+  `kainow-app ghcr.io/ngohch/kainow-app@sha256:${'1'.repeat(64)}`,
+  `kainow-ops ghcr.io/ngohch/kainow-ops@sha256:${'2'.repeat(64)}`,
+  `kainow-updater ghcr.io/ngohch/kainow-updater@sha256:${'3'.repeat(64)}`,
+].join('\n');
+
+async function fetchedImages(tag: string): Promise<string> {
+  const f = await fetchImagesTag(r.install, tag);
+  assert.equal(f.ok, true, `fetch images/${tag}`);
+  return (f as { tagObject: string }).tagObject;
+}
+
+t('a signed images tag on the release commit verifies and returns the images', async () => {
+  const commit = await commitOf('v1.0.2');
+  await r.tag('images/v1.0.2', { key: oldKey, message: imagesList('1.0.2', commit), at: commit });
+  await r.pushTag('images/v1.0.2');
+  const obj = await fetchedImages('v1.0.2');
+  assert.match(obj, /^[0-9a-f]{40,64}$/);
+  const v = await verifyImagesTag(r.install, 'v1.0.2', obj, trusted, commit);
+  assert.deepEqual(v, { ok: true, images: new Map([
+    ['kainow-app', `ghcr.io/ngohch/kainow-app@sha256:${'1'.repeat(64)}`],
+    ['kainow-ops', `ghcr.io/ngohch/kainow-ops@sha256:${'2'.repeat(64)}`],
+    ['kainow-updater', `ghcr.io/ngohch/kainow-updater@sha256:${'3'.repeat(64)}`],
+  ]) });
+});
+
+t('an images tag signed by another key is refused', async () => {
+  const commit = await commitOf('v1.0.3');
+  await r.tag('images/v1.0.3', { key: otherKey, message: imagesList('1.0.3', commit), at: commit });
+  await r.pushTag('images/v1.0.3');
+  const obj = await fetchedImages('v1.0.3');
+  assert.deepEqual(await verifyImagesTag(r.install, 'v1.0.3', obj, trusted, commit), { ok: false });
+});
+
+t('an unsigned images tag is refused', async () => {
+  const commit = await commitOf('v1.0.4');
+  await r.tag('images/v1.0.4', { key: null, message: imagesList('1.0.4', commit), at: commit });
+  await r.pushTag('images/v1.0.4');
+  const obj = await fetchedImages('v1.0.4');
+  assert.deepEqual(await verifyImagesTag(r.install, 'v1.0.4', obj, trusted, commit), { ok: false });
+});
+
+t('an images tag on another commit is refused', async () => {
+  const commit = await commitOf('v1.0.5');
+  await r.tag('images/v1.0.5', { key: oldKey, message: imagesList('1.0.5', commit), at: await commitOf('v1.0.6') });
+  await r.pushTag('images/v1.0.5');
+  const obj = await fetchedImages('v1.0.5');
+  assert.deepEqual(await verifyImagesTag(r.install, 'v1.0.5', obj, trusted, commit), { ok: false });
+});
+
+t('an images tag whose internal name differs (images/v1.0.6 pushed as images/v1.0.7) is refused', async () => {
+  const commit = await commitOf('v1.0.6');
+  await r.tag('images/v1.0.6', { key: oldKey, message: imagesList('1.0.7', commit), at: commit });
+  await r.pushTag('images/v1.0.6', 'images/v1.0.7');
+  const obj = await fetchedImages('v1.0.7');
+  assert.deepEqual(await verifyImagesTag(r.install, 'v1.0.7', obj, trusted, commit), { ok: false });
+});
+
+t('a signed images tag whose list names another commit is refused', async () => {
+  const commit = await commitOf('v1.0.10');
+  await r.tag('images/v1.0.10', { key: oldKey, message: imagesList('1.0.10', await commitOf('v1.0.6')), at: commit });
+  await r.pushTag('images/v1.0.10');
+  const obj = await fetchedImages('v1.0.10');
+  assert.deepEqual(await verifyImagesTag(r.install, 'v1.0.10', obj, trusted, commit), { ok: false });
+});
+
+t('fetchImagesTag refuses a tag that does not exist or is not a release tag', async () => {
+  assert.deepEqual(await fetchImagesTag(r.install, 'v9.9.9'), { ok: false });
+  assert.deepEqual(await fetchImagesTag(r.install, '--upload-pack=x'), { ok: false });
+  assert.deepEqual(await fetchImagesTag(r.install, 'images/v1.0.2'), { ok: false });
 });

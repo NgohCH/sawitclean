@@ -30,7 +30,8 @@ export type FailureCode =
   | 'manual_install' | 'upgrade_path' | 'backup_busy' | 'fetch_failed' | 'not_annotated' | 'tag_name_mismatch'
   | 'signature_invalid' | 'commit_mismatch' | 'version_mismatch' | 'not_newer' | 'tag_changed' | 'build_failed'
   | 'build_timeout' | 'protective_on' | 'backup_failed' | 'checkout_failed' | 'migration_failed' | 'start_failed'
-  | 'health_failed' | 'rollback_failed' | 'image_version_mismatch' | 'window_missed';
+  | 'health_failed' | 'rollback_failed' | 'image_version_mismatch' | 'window_missed'
+  | 'images_signature_invalid' | 'images_incomplete' | 'images_unavailable';
 
 /** Fixed sentences only: never command output, paths or URLs. */
 export const FAILURE_TEXT: Record<FailureCode, string> = {
@@ -63,6 +64,10 @@ export const FAILURE_TEXT: Record<FailureCode, string> = {
     "The new release's image names do not carry its version, so building it would replace the running version's images.",
   window_missed:
     'The update could not start within an hour of its start time (the updater did not run in time), so it was not installed. Approve it again with a new start time.',
+  images_signature_invalid: "The signature on the release's ready-made images could not be verified.",
+  images_incomplete: "The release's signed list of ready-made images is missing an image this server needs.",
+  images_unavailable:
+    "The release's ready-made images could not be downloaded, and this server is set not to build them.",
 };
 
 /**

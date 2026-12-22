@@ -854,7 +854,10 @@ export function pgInstallStore(pool: Pool): InstallStore {
         const r = await c.query(`UPDATE updates SET state = 'succeeded', failure_code = NULL, finished_at = $2 WHERE id = $1 AND state = 'installing'`, [id, now]);
         if (r.rowCount !== 1) return;
         await change(c, id, now, { from: 'installing', to: 'succeeded' });
-        await auditUpdateSucceeded(c, { at: now, actorUserId: null, subjectType: 'update', subjectId: id, detail: { tag } });
+        // How the images came: the latest `images` step of the preparation (an earlier try may have left more). None, or skipped, means built.
+        const got = await c.query(`SELECT outcome FROM update_steps WHERE update_id = $1 AND step = 'images' ORDER BY started_at DESC, id DESC LIMIT 1`, [id]);
+        const images = got.rows[0]?.outcome === 'passed' ? 'pulled' : 'built';
+        await auditUpdateSucceeded(c, { at: now, actorUserId: null, subjectType: 'update', subjectId: id, detail: { tag, images } });
         await notifyAdmins(c, { kind: 'update_succeeded', summary: `Kainow was updated to ${tag}.`, link: LINK, now, urgent: true });
       }),
     async failAfter(id, state, code, tag, now) {

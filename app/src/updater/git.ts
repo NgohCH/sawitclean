@@ -10,6 +10,7 @@
  * git is always run with spawn (never a shell), no global or system config, no
  * terminal prompts and a 2-minute timeout.
  */
+import { imagesTagFor, parseImagesList, type ImageName } from './images';
 import { runProcess } from './process';
 import { compareVersions, isNewer, parseTag, versionString } from './version';
 
@@ -110,20 +111,17 @@ function parseTagObject(raw: string): TagObject | null {
 const GOOD_SIGNATURE = new RegExp(`^Good "${SIGNING_NAMESPACE}" signature for ${SIGNING_PRINCIPAL} with \\S+ key \\S+`, 'm');
 
 /**
- * Steps 2–5: the fetched object must be an annotated tag named `tag`, SSH-signed by
- * `kainow-release` per `signersFile` (the installation's trusted file), pointing at
- * the approved commit, whose app/package.json carries the tag's version, which must
- * be newer than the running one. `notes` is the tag message without its signature.
+ * Steps 2–4, shared by release tags and images tags: the fetched object must be an
+ * annotated tag whose internal name is `name`, SSH-signed by `kainow-release` per
+ * `signersFile` (the installation's trusted file), pointing at `commit`.
  */
-export async function verifyCandidate(
+async function checkSignedTag(
   repoDir: string,
-  tag: string,
+  name: string,
   tagObject: string,
   signersFile: string,
-  expect: { commit: string; runningVersion: string },
-): Promise<{ ok: true; commit: string; notes: string } | { ok: false; code: VerifyCode }> {
-  const version = parseTag(tag);
-  if (!version) return { ok: false, code: 'tag_name_mismatch' };
+  expectCommit: string,
+): Promise<{ ok: true; commit: string; parsed: TagObject } | { ok: false; code: 'not_annotated' | 'tag_name_mismatch' | 'signature_invalid' | 'commit_mismatch' }> {
   if (!isObjectId(tagObject)) return { ok: false, code: 'not_annotated' };
 
   // Step 2: an annotated tag object whose internal name is the tag.
@@ -132,7 +130,7 @@ export async function verifyCandidate(
   const raw = await git(repoDir, ['cat-file', 'tag', tagObject]);
   const parsed = raw.code === 0 ? parseTagObject(raw.stdout) : null;
   if (!parsed) return { ok: false, code: 'not_annotated' };
-  if (parsed.tag !== tag) return { ok: false, code: 'tag_name_mismatch' };
+  if (parsed.tag !== name) return { ok: false, code: 'tag_name_mismatch' };
 
   // Step 3: an SSH signature (never PGP) good for kainow-release in the trusted file.
   if (!parsed.signature || !parsed.signature.startsWith(SSH_SIG_BEGIN)) return { ok: false, code: 'signature_invalid' };
@@ -147,9 +145,31 @@ export async function verifyCandidate(
 
   // Step 4: the approved commit.
   const commit = parsed.object.toLowerCase();
-  if (parsed.type !== 'commit' || !isObjectId(commit) || commit !== expect.commit.trim().toLowerCase()) {
+  if (parsed.type !== 'commit' || !isObjectId(commit) || commit !== expectCommit.trim().toLowerCase()) {
     return { ok: false, code: 'commit_mismatch' };
   }
+  return { ok: true, commit, parsed };
+}
+
+/**
+ * Steps 2–5: the fetched object must be an annotated tag named `tag`, SSH-signed by
+ * `kainow-release` per `signersFile` (the installation's trusted file), pointing at
+ * the approved commit, whose app/package.json carries the tag's version, which must
+ * be newer than the running one. `notes` is the tag message without its signature.
+ */
+export async function verifyCandidate(
+  repoDir: string,
+  tag: string,
+  tagObject: string,
+  signersFile: string,
+  expect: { commit: string; runningVersion: string },
+): Promise<{ ok: true; commit: string; notes: string } | { ok: false; code: VerifyCode }> {
+  const version = parseTag(tag);
+  if (!version) return { ok: false, code: 'tag_name_mismatch' };
+
+  const checked = await checkSignedTag(repoDir, tag, tagObject, signersFile, expect.commit);
+  if (!checked.ok) return checked;
+  const { commit, parsed } = checked;
 
   // Step 5: the release's version, and newer than the running one.
   const pkg = await git(repoDir, ['show', `${commit}:app/package.json`]);
@@ -163,6 +183,43 @@ export async function verifyCandidate(
   if (!isNewer(tag, expect.runningVersion)) return { ok: false, code: 'not_newer' };
 
   return { ok: true, commit, notes: parsed.message };
+}
+
+const candidateImagesRef = (tag: string) => `refs/kainow/candidate-images/${tag}`;
+
+/**
+ * Fetches the images tag of release `tag` (`refs/tags/images/<tag>`) into the private
+ * ref `refs/kainow/candidate-images/<tag>`, forced as for the release tag. A missing
+ * tag and a failed fetch are the same to the caller: no signed images.
+ */
+export async function fetchImagesTag(repoDir: string, tag: string): Promise<{ ok: true; tagObject: string } | { ok: false }> {
+  if (!parseTag(tag)) return { ok: false };
+  const f = await git(repoDir, ['fetch', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/tags/${imagesTagFor(tag)}:${candidateImagesRef(tag)}`]);
+  if (f.code !== 0) return { ok: false };
+  const r = await git(repoDir, ['rev-parse', '--verify', '--quiet', `${candidateImagesRef(tag)}^{object}`]);
+  const id = r.stdout.trim();
+  if (r.code !== 0 || !isObjectId(id)) return { ok: false };
+  return { ok: true, tagObject: id };
+}
+
+/**
+ * The images tag must pass the release-tag checks (annotated, internal name
+ * `images/<tag>`, SSH-signed per the trusted `signersFile`, on the verified release
+ * `commit`) and its message must be a valid images list for that commit. Every
+ * failure is the same to the caller (images_signature_invalid).
+ */
+export async function verifyImagesTag(
+  repoDir: string,
+  tag: string,
+  tagObject: string,
+  signersFile: string,
+  commit: string,
+): Promise<{ ok: true; images: Map<ImageName, string> } | { ok: false }> {
+  if (!parseTag(tag)) return { ok: false };
+  const checked = await checkSignedTag(repoDir, imagesTagFor(tag), tagObject, signersFile, commit);
+  if (!checked.ok) return { ok: false };
+  const images = parseImagesList(checked.parsed.message, checked.commit);
+  return images ? { ok: true, images } : { ok: false };
 }
 
 /** The content of release/release-signers at `commit`, or null when absent (or `commit` is not a commit). */

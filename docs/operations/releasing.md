@@ -34,6 +34,8 @@ Only the Product Owner (PO) publishes releases. A release is an annotated git ta
 
 5. **Publish the key before `v0.1.0-rc.1`.** Installations check the key in `release/release-signers` against the one printed in INSTALL.md ("Install", "Get the code at a signed release") and on the release's GitHub page. Before making `v0.1.0-rc.1`, replace that line in INSTALL.md with the public key line and its fingerprint (`ssh-keygen -lf <path-to-key>.pub` prints `256 SHA256:… kainow-release (ED25519)`), commit it, and put the same two on every GitHub release page.
 
+6. **Make the image packages public, once.** The first run of the "Release images" workflow (`.github/workflows/release-images.yml`, at the first release after it is on `main`) creates the four packages `kainow-app`, `kainow-ops`, `kainow-updater` and `kainow-proxy` under `ghcr.io/ngohch`, and GitHub makes new packages private. Servers download them without signing in, so after that first run open each package on GitHub (your profile, Packages), choose Package settings, Change visibility, and make it public. `scripts/release-images.mjs` refuses to sign until all four can be downloaded without signing in.
+
 ## Making a release
 
 1. On `main` of a clone of `NgohCH/sawitclean` (`origin` is `https://github.com/NgohCH/sawitclean.git`), up to date with `origin/main`, with a clean working tree.
@@ -58,6 +60,21 @@ Push vX.Y.Z to origin and create the GitHub release? (yes/no)
 
 `yes` runs `git push origin main <tag>` and `gh release create <tag>` with the same notes, adding `--prerelease` for a candidate (`gh` must be installed and signed in). Anything else leaves the commit and tag on the PC only. Dependencies: Node.js, git and `ssh-keygen`; the script adds none.
 
+5. **Sign the images.** Pushing the tag starts the "Release images" workflow on GitHub: it checks that the tag is annotated and signed by a key in `release/release-signers`, builds the four images for `linux/amd64`, pushes them to `ghcr.io/ngohch`, scans them as CI does (the findings allowed for now, each with an end date, are in `.trivyignore.yaml`), and saves the list of their fingerprints as `images-vX.Y.Z.txt` (also shown in the run summary). When the run has finished (`gh run list --workflow release-images.yml`), from the repository root on `main`:
+
+   ```
+   node scripts/release-images.mjs <X.Y.Z | X.Y.Z-rc.N> --dry-run
+   node scripts/release-images.mjs <X.Y.Z | X.Y.Z-rc.N>
+   ```
+
+   The script refuses unless: `vX.Y.Z` is a tag in this clone and `images/vX.Y.Z` exists neither here nor on `origin`; the workflow has a successful run for `vX.Y.Z` on the commit the tag points at; the run's list names the four images, each as `<name> ghcr.io/ngohch/<name>@sha256:<fingerprint>`, for that commit; and each image can be downloaded by its fingerprint without signing in (otherwise: "… could not be downloaded without signing in. Make the package public on GitHub (Package settings, Change visibility), then run this again."). It then shows the list and asks:
+
+   ```
+   Sign and push images/vX.Y.Z? (yes/no)
+   ```
+
+   `yes` makes the annotated tag `images/vX.Y.Z` on the release commit, signed with `user.signingkey` and its message the list, checks it against the release's `release/release-signers`, and runs `git push origin images/vX.Y.Z`. `--dry-run` does every check and stops before the question. Dependencies: `gh` (signed in) and `docker`, besides those of the release script. Installations and updates then download these images instead of building them. A release without `images/vX.Y.Z` still installs and updates: by building, as before.
+
 ## Repository settings on `sawitclean`
 
 Set when the repository goes public (at `v0.1.0-rc.1`, `docs/release/v0.1-runbook.md` Task 11 step 5) and kept from then on:
@@ -70,6 +87,6 @@ Set when the repository goes public (at `v0.1.0-rc.1`, `docs/release/v0.1-runboo
 
 A release may change `release/release-signers` (add the new key, and in a later release remove the old one). The new key's first release must still be signed with a key the installations already trust.
 
-When the updater installs a release, it first verifies the tag against the installation's current signers file, and only then copies that release's `release/release-signers` over it. So: release N adds the new key (signed by the old key); once installations have updated, release N+1 can be signed by the new key and may drop the old one.
+When the updater installs a release, it first verifies the tag against the installation's current signers file, and only then copies that release's `release/release-signers` over it. So: release N adds the new key (signed by the old key); once installations have updated, release N+1 can be signed by the new key and may drop the old one. Sign release N's images tag (`images/vX.Y.Z`) with the old key too: installations updating to release N verify it against the signers file of the release they run, and `scripts/release-images.mjs` refuses a tag that file does not trust.
 
 If the key is lost or an installation has fallen behind a rotation, replace its `release/release-signers` by hand as INSTALL.md describes, checking the key against the one printed in INSTALL.md and on the GitHub release page.

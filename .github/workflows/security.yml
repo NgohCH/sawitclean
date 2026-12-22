@@ -19,6 +19,8 @@ concurrency:
 jobs:
   codeql:
     name: CodeQL (JavaScript/TypeScript)
+    # GitHub takes code-scanning results from a private repository only with a paid plan, so the job is skipped there.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -56,12 +58,42 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the app image
-        run: docker build --target runtime -t kainow-app:ci app
-      # Fails on a high or critical vulnerability that has a fix available.
+      # The four images a release publishes (release-images.yml), so a finding shows here and not first at a release.
+      - name: Build the images
+        run: |
+          docker build --target runtime -t kainow-app:ci app
+          docker build --target ops -t kainow-ops:ci app
+          docker build --target updater -t kainow-updater:ci app
+          docker build -t kainow-proxy:ci proxy
+      # Each fails on a high or critical vulnerability that has a fix available.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: kainow-app:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: kainow-ops:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: kainow-updater:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: '1'
+          format: table
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: kainow-proxy:ci
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true

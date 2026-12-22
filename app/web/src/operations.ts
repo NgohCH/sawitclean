@@ -589,6 +589,7 @@ const STEP_WORDS: Record<string, string> = {
   verify: 'Release signature checked',
   staging: 'New version staged',
   compatibility: 'Release can be installed by the updater',
+  images: 'Ready-made images',
   build: 'New version built',
   recheck: 'Release checked again',
   maintenance_on: 'Changes paused',

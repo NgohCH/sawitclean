@@ -3,13 +3,15 @@
  * update, and again for a `preparing` one when the tick that was preparing it died (re-entry: any half-made staging
  * checkout is removed and preparation starts over).
  *
- *   space → working_tree → verify → staging → compatibility → build → ready
+ *   space → working_tree → verify → staging → compatibility → images → build → ready
  *
  * Nothing on the running installation changes: the new code is checked out in `.kainow-staging/vX.Y.Z` and its images
- * are built beside the running ones. Any failure removes the staging checkout and ends the update as `refused` (the
- * release or the folder is not fit to install) or `failed_before_install` (the build failed), with a fixed failure code,
- * an audit event and an urgent notice to every Enterprise Administrator. A cancel during preparation wins: the
- * preparation stops, removes its staging checkout and records nothing more.
+ * are downloaded (the ready-made images GitHub built, listed by fingerprint in the signed `images/vX.Y.Z` tag) or built
+ * beside the running ones. KAINOW_RELEASE_IMAGES chooses: `pull` (the default) waits up to 40 minutes for the images and
+ * then builds; `pull-only` never builds; `build` never downloads. Any failure removes the staging checkout and ends the
+ * update as `refused` (the release or the folder is not fit to install) or `failed_before_install` (the build or the
+ * download failed), with a fixed failure code, an audit event and an urgent notice to every Enterprise Administrator.
+ * A cancel during preparation wins: the preparation stops, removes its staging checkout and records nothing more.
  *
  * Command output goes only to the log, masked; never the output of `docker compose config`, which interpolates the
  * .env file's secrets.
@@ -24,7 +26,8 @@ import { notifyAdmins } from '../ops/notify';
 import type { StatFs } from '../ops/storage-check';
 import { auditUpdateFailed, auditUpdateRefused } from './audit';
 import { mailUpdateEnded } from './people-mail';
-import { fetchCandidate, verifyCandidate, workingTreeState } from './git';
+import { fetchCandidate, fetchImagesTag, verifyCandidate, verifyImagesTag, workingTreeState } from './git';
+import type { ImageName } from './images';
 import { CODE_TIMEOUT } from './process';
 import { maskSecrets, type RunResult, type Runner } from './runner';
 import { FAILURE_TEXT, WINDOW_GRACE_MS, windowMissed, type FailureCode } from './states';
@@ -48,8 +51,15 @@ const LINK = '#/admin/operations';
 const TRUSTED_SIGNERS = 'release-signers';
 const REQUIREMENTS = 'release/requirements.json';
 const LOG_TAIL = 8000;
+/** While the ready-made images are not available, try again every 5 minutes for up to 40 of the preparation's 60. */
+export const IMAGES_RETRY_MS = 5 * 60_000;
+export const IMAGES_WAIT_MS = 40 * 60_000;
+/** One `docker pull`: never beyond the 40-minute wait, so a fall back to building keeps the rest of the hour. */
+const PULL_MS = 20 * 60_000;
 
-export type PrepareStep = 'space' | 'working_tree' | 'verify' | 'staging' | 'compatibility' | 'build';
+export type PrepareStep = 'space' | 'working_tree' | 'verify' | 'staging' | 'compatibility' | 'images' | 'build';
+/** KAINOW_RELEASE_IMAGES: download the ready-made images, else build (`pull`); download only (`pull-only`); build only. */
+export type ImagesMode = 'pull' | 'pull-only' | 'build';
 export type PrepareOutcome = 'ready' | 'refused' | 'failed_before_install' | 'cancelled';
 
 /** The git steps of git.ts; tests replace them. */
@@ -57,6 +67,8 @@ export interface PrepareGit {
   fetchCandidate: typeof fetchCandidate;
   verifyCandidate: typeof verifyCandidate;
   workingTreeState: typeof workingTreeState;
+  fetchImagesTag: typeof fetchImagesTag;
+  verifyImagesTag: typeof verifyImagesTag;
 }
 
 export interface PrepareDeps {
@@ -70,6 +82,17 @@ export interface PrepareDeps {
   log: (line: string) => void;
   statfs: StatFs;
   git?: PrepareGit;
+  imagesMode: ImagesMode;
+  /** The wait between attempts to download the images; tests replace it. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** KAINOW_RELEASE_IMAGES read leniently: a typo means the default, `pull`, and is logged; never `build`, never an error. */
+export function imagesModeFrom(value: string | undefined, log: (line: string) => void): ImagesMode {
+  const v = (value ?? '').trim().toLowerCase();
+  if (v === 'pull' || v === 'pull-only' || v === 'build') return v;
+  if (v) log(`KAINOW_RELEASE_IMAGES "${(value ?? '').trim()}" is not pull, pull-only or build; using pull.`);
+  return 'pull';
 }
 
 /** What preparation records; the database store is pgPrepareStore, tests use one in memory. */
@@ -220,7 +243,7 @@ class Stop {
 }
 class Cancelled {}
 
-const BUILD_CODES: readonly FailureCode[] = ['build_failed', 'build_timeout', 'window_missed'];
+const BUILD_CODES: readonly FailureCode[] = ['build_failed', 'build_timeout', 'window_missed', 'images_unavailable'];
 
 function summaryFor(tag: string, s: Stop): string {
   const head =
@@ -241,7 +264,8 @@ export function prepareUpdate(deps: PrepareDeps, update: TickUpdate): Promise<Pr
 }
 
 export async function prepareWithStore(deps: Omit<PrepareDeps, 'pool'>, store: PrepareStore, u: TickUpdate): Promise<PrepareOutcome> {
-  const g = deps.git ?? { fetchCandidate, verifyCandidate, workingTreeState };
+  const g = deps.git ?? { fetchCandidate, verifyCandidate, workingTreeState, fetchImagesTag, verifyImagesTag };
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const { runner, installDir, log } = deps;
   const staging = stagingDir(installDir, u.tag);
   // 60 minutes from the start of preparation, and never beyond 60 minutes past the update's start time: a row a dying
@@ -263,22 +287,37 @@ export async function prepareWithStore(deps: Omit<PrepareDeps, 'pool'>, store: P
   }
   log(`Preparing the update to ${u.tag}.`);
 
-  const step = async (name: PrepareStep, body: () => Promise<void>) => {
+  // A body that returns 'skipped' ends its step skipped (the images step when it leaves the work to the build).
+  const step = async (name: PrepareStep, body: () => Promise<void | 'skipped'>) => {
     if (!(await store.stillPreparing(u.id))) throw new Cancelled();
     const id = await store.startStep(u.id, name, deps.now());
+    let outcome: void | 'skipped';
     try {
-      await body();
+      outcome = await body();
     } catch (err) {
       // A cancel found during the step is not a failure of the step (final review #26).
       await store.endStep(id, err instanceof Cancelled ? 'skipped' : 'failed', err instanceof Stop ? err.code : null, deps.now());
       throw err;
     }
-    await store.endStep(id, 'passed', null, deps.now());
+    await store.endStep(id, outcome === 'skipped' ? 'skipped' : 'passed', null, deps.now());
   };
 
   const docker = async (args: string[], timeoutMs: number): Promise<RunResult> => {
     if (timeoutMs <= 0) throw new Stop('failed_before_install', 'build_timeout');
     return runner.run('docker', args, { cwd: installDir, timeoutMs });
+  };
+
+  // The new images carry the release's version (spec 5.4 step 6), whether built or downloaded.
+  const checkVersion = async (image: string, which: 'built' | 'downloaded') => {
+    const v = await docker(
+      ['run', '--rm', '--network', 'none', '--entrypoint', 'node', image, '-p', "require('/app/package.json').version"],
+      Math.min(SHORT_DOCKER_MS, remaining()),
+    );
+    if (v.code === CODE_TIMEOUT) throw new Stop('failed_before_install', 'build_timeout');
+    if (v.code !== 0 || v.stdout.trim() !== u.toVersion) {
+      log(`The ${which} image ${image} does not carry version ${u.toVersion} (${v.code}): ${tail(v)}`);
+      throw new Stop('failed_before_install', 'build_failed');
+    }
   };
 
   try {
@@ -410,7 +449,77 @@ export async function prepareWithStore(deps: Omit<PrepareDeps, 'pool'>, store: P
       }
     });
 
-    await step('build', async () => {
+    // The ready-made images (theme G spec, section 3): downloaded by the fingerprints the release key signed, else built.
+    let pulled = false;
+    await step('images', async () => {
+      if (deps.imagesMode === 'build') {
+        log('KAINOW_RELEASE_IMAGES=build: building from source.');
+        return 'skipped';
+      }
+      // The proxy image only where the proxy was built here (the proxy profile is optional).
+      const proxy = await docker(['image', 'inspect', `kainow-proxy:${u.fromVersion}`], Math.min(SHORT_DOCKER_MS, remaining()));
+      if (proxy.code === CODE_TIMEOUT) throw new Stop('failed_before_install', 'build_timeout');
+      const needed: ImageName[] = ['kainow-app', 'kainow-ops', 'kainow-updater', ...(proxy.code === 0 ? (['kainow-proxy'] as const) : [])];
+
+      // The wait counts from the start of preparation; no download runs past it, so the build still has at least 20 minutes.
+      const start = deadline - PREPARE_LIMIT_MS;
+      const waitEnd = start + IMAGES_WAIT_MS;
+
+      // True when every needed image is here under its release name; false when the images are not available (yet).
+      const attempt = async (): Promise<boolean> => {
+        const f = await g.fetchImagesTag(installDir, u.tag);
+        if (!f.ok) return false;
+        const v = await g.verifyImagesTag(installDir, u.tag, f.tagObject, join(installDir, TRUSTED_SIGNERS), u.commit);
+        if (!v.ok) throw new Stop('refused', 'images_signature_invalid');
+        // The signed list may name fewer images than this server needs, even none.
+        const missing = needed.filter((n) => !v.images.has(n));
+        if (missing.length) {
+          log(`The signed list of ready-made images for ${u.tag} does not name ${missing.join(', ')}.`);
+          throw new Stop('refused', 'images_incomplete');
+        }
+        for (const name of needed) {
+          const ref = v.images.get(name)!;
+          // No time left in the wait is the same as not available: the build takes over.
+          const cap = Math.min(PULL_MS, waitEnd - deps.now().getTime());
+          if (cap <= 0) {
+            log(`The wait for the ready-made images for ${u.tag} is over before ${name} was downloaded.`);
+            return false;
+          }
+          const p = await docker(['pull', ref], cap);
+          if (p.code !== 0) {
+            log(`Downloading ${ref} failed (${p.code}): ${tail(p)}`);
+            return false;
+          }
+          const named = await docker(['tag', ref, `${name}:${u.toVersion}`], Math.min(SHORT_DOCKER_MS, remaining()));
+          if (named.code !== 0) {
+            log(`Naming ${ref} ${name}:${u.toVersion} failed (${named.code}): ${tail(named)}`);
+            return false;
+          }
+          // Only the registry reference goes (the release name stays); left behind, tidy would never remove it.
+          const r = await docker(['image', 'rm', ref], Math.min(SHORT_DOCKER_MS, remaining()));
+          if (r.code !== 0) log(`Removing the reference ${ref} failed (${r.code}); the image itself is kept.`);
+        }
+        return true;
+      };
+
+      while (!(await attempt())) {
+        if (deps.now().getTime() + IMAGES_RETRY_MS <= waitEnd) {
+          log(`The ready-made images for ${u.tag} are not available yet; trying again in 5 minutes.`);
+          await sleep(IMAGES_RETRY_MS);
+          if (!(await store.stillPreparing(u.id))) throw new Cancelled();
+          continue;
+        }
+        if (deps.imagesMode === 'pull-only') throw new Stop('failed_before_install', 'images_unavailable');
+        log(`Building ${u.tag} from source: its ready-made images were not available.`);
+        return 'skipped';
+      }
+      // The api image the staged configuration names (it may be overridden), as after a build.
+      await checkVersion(apiImage ?? `kainow-app:${u.toVersion}`, 'downloaded');
+      log(`Downloaded the signed ready-made images for ${u.tag}.`);
+      pulled = true;
+    });
+
+    if (!pulled) await step('build', async () => {
       const b = await docker([...composeFlags(installDir, deps.projectName, staging), 'build'], remaining());
       if (b.code === CODE_TIMEOUT) {
         log(`Building ${u.tag} took longer than the preparation's limit.`);
@@ -420,20 +529,11 @@ export async function prepareWithStore(deps: Omit<PrepareDeps, 'pool'>, store: P
         log(`Building ${u.tag} failed (${b.code}): ${tail(b)}`);
         throw new Stop('failed_before_install', 'build_failed');
       }
-      // The built image carries the release's version (spec 5.4 step 6).
       if (!apiImage) throw new Stop('failed_before_install', 'build_failed');
-      const v = await docker(
-        ['run', '--rm', '--network', 'none', '--entrypoint', 'node', apiImage, '-p', "require('/app/package.json').version"],
-        Math.min(SHORT_DOCKER_MS, remaining()),
-      );
-      if (v.code === CODE_TIMEOUT) throw new Stop('failed_before_install', 'build_timeout');
-      if (v.code !== 0 || v.stdout.trim() !== u.toVersion) {
-        log(`The built image ${apiImage} does not carry version ${u.toVersion} (${v.code}): ${tail(v)}`);
-        throw new Stop('failed_before_install', 'build_failed');
-      }
+      await checkVersion(apiImage, 'built');
     });
 
-    // A cancel during the build wins: finish only moves a row that is still preparing.
+    // A cancel during the build or the download wins: finish only moves a row that is still preparing.
     if (!(await store.finish(u.id, { state: 'ready' }, deps.now()))) throw new Cancelled();
     log(`The update to ${u.tag} is ready for its window.`);
     return 'ready';
@@ -450,6 +550,7 @@ export async function prepareWithStore(deps: Omit<PrepareDeps, 'pool'>, store: P
     }
     await removeStaging();
     await runner.run('git', ['update-ref', '-d', `refs/kainow/candidate/${u.tag}`], { cwd: installDir });
+    await runner.run('git', ['update-ref', '-d', `refs/kainow/candidate-images/${u.tag}`], { cwd: installDir });
     const state = BUILD_CODES.includes(err.code) ? 'failed_before_install' : err.state;
     const written = await store.finish(u.id, { state, code: err.code, tag: u.tag, summary: summaryFor(u.tag, err) }, deps.now());
     if (!written) {

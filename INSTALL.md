@@ -239,7 +239,7 @@ On the server (on a Windows VM, in the Ubuntu shell), in the folder prepared in 
    git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release-signers verify-tag vX.Y.Z
    ```
 
-Then continue with step 1 below. **An installation made before the first release** keeps working. To let the updater take it over, put it on a release tag once, from the Kainow folder, with `origin` set to the release repository (see "Updates", "Where updates come from"): `git fetch --tags origin` and `git -c advice.detachedHead=false checkout --detach vX.Y.Z` (as in step 1, so that `release/release-signers` is the release's own file), then steps 2 and 3 above, then `docker compose up -d --build`. Move any change you made to `compose.yaml` into `compose.override.yaml` first (see "Local changes" below), because the checkout needs a clean folder.
+Then continue with step 1 below. **An installation made before the first release** keeps working. To let the updater take it over, put it on a release tag once, from the Kainow folder, with `origin` set to the release repository (see "Updates", "Where updates come from"): `git fetch --tags origin` and `git -c advice.detachedHead=false checkout --detach vX.Y.Z` (as in step 1, so that `release/release-signers` is the release's own file), then steps 2 and 3 above, then start it as in step 2 below ("Get the ready-made images, then start"). Move any change you made to `compose.yaml` into `compose.override.yaml` first (see "Local changes" below), because the checkout needs a clean folder.
 
 1. **Make your settings file.** In this folder (the one with `compose.yaml`):
 
@@ -266,13 +266,27 @@ Then continue with step 1 below. **An installation made before the first release
    - No AI key goes in `.env`. The worker does not read `OPENAI_API_KEY` or any provider key from its environment. AI keys are entered later, per project, in Kainow itself (see "Set up AI" below), and are stored encrypted with the protected key.
    - On a server that will take updates, the four updater lines `KAINOW_INSTALL_DIR`, `KAINOW_UID`, `KAINOW_GID` and `DOCKER_GID` (see "Updates"). Nothing else needs them. Leave `KAINOW_RELEASE_REPO` and `KAINOW_RELEASE_API` unset.
 
-2. **Build and start.**
+2. **Get the ready-made images, then start.** A release can have images built on GitHub, whose fingerprints the Product Owner signs with the release key (the tag `images/vX.Y.Z`). This command checks that tag against your `release-signers` file, as you checked the release, downloads the images by fingerprint and names them for this release, so nothing is compiled on the server. It starts nothing:
 
    ```
-   docker compose up -d --build
+   sh scripts/use-release-images.sh vX.Y.Z
    ```
 
-   The first build downloads images and packages and takes a few minutes. The database migrates itself at every start.
+   - If it says `Ready-made images for vX.Y.Z are in place.`, start Kainow:
+
+     ```
+     docker compose up -d
+     ```
+
+   - If it says there are no ready-made images, or that one could not be downloaded, build them here instead (this downloads packages and takes a few minutes):
+
+     ```
+     docker compose up -d --build
+     ```
+
+   - If it says the images tag is not signed by the release key, or does not list an image, stop: do not use those images, and tell the Product Owner.
+
+   If you will use the proxy profile ("HTTPS with the proxy profile"), run it as `COMPOSE_PROFILES=proxy sh scripts/use-release-images.sh vX.Y.Z` so that it gets the proxy's image too. On a Windows VM it runs in the Ubuntu shell, like every command here. The database migrates itself at every start.
 
 3. **Invite the first Enterprise Administrator.** This emails a one-time setup link (with `LOG_SIGN_IN_CODES=true` it is written to `docker compose logs api`). It works only while the installation has no Administrator, and closes for good once that person signs in. Running it again before then replaces the earlier link.
 
@@ -679,7 +693,7 @@ For a real disaster: the server or the database is lost and you need Kainow back
    ```
 
    It refuses unless the database is empty. Before it restores, it checks the backup as the drill does (key, checksums, that the backup is not from a newer Kainow, enough free space), restores in one transaction, compares the row counts, and then puts Kainow into protective read-only mode with the backup's time recorded. It prints what happened, which you must read: **Kainow was restored from the backup taken at the time shown. Everything after that time is lost, including access changes: check each project's People and grants, and **Settings** › **Administrators**, before resuming. Queued emails and jobs were not sent.**
-4. **Start Kainow:**
+4. **Start Kainow**, as in "Install", step 2, with `vX.Y.Z` the release this folder is at (`git describe --tags --exact-match --match 'v*'` names it): `sh scripts/use-release-images.sh vX.Y.Z`, then `docker compose up -d` if it says the images are in place, or this if it says to build:
 
    ```
    docker compose up -d --build
@@ -737,7 +751,15 @@ echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)"
 
 Add the four printed lines to `.env`. While any is unset, only `updater` runs fail; every other command works as before. Also check that the installation's trusted `release-signers` file is in the folder ("Install", "Get the code at a signed release") and that the folder is at a release tag: the updater refuses otherwise (`not_on_release`).
 
-Try one tick by hand. The first run builds the `updater` image, which takes a few minutes; with nothing approved it does nothing and exits with code 0:
+**Where the new images come from** (optional): `KAINOW_RELEASE_IMAGES` in `.env`, one of three values. Without the line it is `pull`; any other value is read as `pull`, and the log says so.
+
+- `pull`: download the release's signed ready-made images, and build them on the server only when the release has none or they cannot be downloaded within 40 minutes.
+- `pull-only`: never build on this server (for a small server that cannot build): an update whose images cannot be downloaded ends with nothing changed (`images_unavailable`).
+- `build`: always build from source, for a server that cannot reach `ghcr.io` or that should build its own.
+
+It affects the updater only. By hand, you choose by running `scripts/use-release-images.sh` or not.
+
+Try one tick by hand. Unless the ready-made images are in place (they include the `updater` image), the first run builds that image, which takes a few minutes; with nothing approved it does nothing and exits with code 0:
 
 ```
 docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick
@@ -771,7 +793,7 @@ Once a tick on a release tag has been recorded in the last 24 hours, Kainow tick
 1. **A new release.** Kainow checks the product's GitHub repository for newer release tags once a day; an Enterprise Administrator can also choose **Check now** on the Operations page (at most once a minute). A newer release sends one notice to every Enterprise Administrator, by email and in Kainow. Checking downloads and installs nothing.
 2. **Approval.** On the Operations page, **Updates**, an Enterprise Administrator chooses **Approve update** for that release, with a start time (at least 15 minutes and at most 30 days ahead, in UTC+8), the expected length (5 to 240 minutes, 30 by default) and a reason. It is refused while another update is open, while Kainow is read-only, for a release not newer than the running one, while a failed update still needs recovery, and while no successful backup is younger than 24 hours ("Updates are refused until a backup succeeds. See Backups above."). It can be cancelled or moved, with a reason, until it starts.
 3. **Warning.** Every Active person is emailed when the update is approved (and when it is moved or cancelled), and again 24 hours before it starts if it was approved more than 24 hours ahead. Everyone sees a banner with the time and the expected length until it starts.
-4. **Preparing**, at the first tick after approval, while Kainow keeps running: the folder must be clean and at the running release; the disk holding it must have at least 4 GB free above the safe floor; the release is fetched and its signature, tag name, commit and version checked; the new release is checked against your `.env` and `compose.override.yaml` (`docker compose config -q`), the database service must be unchanged, every `kainow-` image of the new release must carry its own version (so building it can never overwrite the running version's images), and the new images are built beside the running ones. Preparing may take up to 60 minutes. Any failure here ends the update with nothing changed; the Enterprise Administrators are told, and everyone who was warned is emailed that the update is cancelled.
+4. **Preparing**, at the first tick after approval, while Kainow keeps running: the folder must be clean and at the running release; the disk holding it must have at least 4 GB free above the safe floor; the release is fetched and its signature, tag name, commit and version checked; the new release is checked against your `.env` and `compose.override.yaml` (`docker compose config -q`), the database service must be unchanged, every `kainow-` image of the new release must carry its own version (so building it can never overwrite the running version's images), and the new images are put beside the running ones. When the release has signed ready-made images (the tag `images/vX.Y.Z`, checked against `release-signers` like the release itself), they are downloaded by fingerprint; if they are not there yet, or a download fails, the updater tries again every 5 minutes for up to 40 minutes, then builds the images from source. An images tag that fails its check ends the update (`images_signature_invalid`) instead of building. `KAINOW_RELEASE_IMAGES` can change where the images come from (step 1 above). Preparing may take up to 60 minutes. Any failure here ends the update with nothing changed; the Enterprise Administrators are told, and everyone who was warned is emailed that the update is cancelled.
 5. **Installing**, at the first tick at or after the start time: Kainow goes read-only ("Kainow is being updated. You can read; changes are paused until the update finishes."), takes a `pre_update` backup (waiting, every minute for up to 30 minutes, if another backup holds the lock), stops `api` and `worker`, switches the folder to the new release, migrates the database, starts the new version and checks its health within 10 minutes. Only when every check passes does it end the read-only mode and record the update as succeeded. People are cut off from the moment `api` stops until the new version is healthy. The switch also records the release as a local tag (`vX.Y.Z`, the signed tag object that was verified), so the folder is on a release tag for the next update.
 
    If the updater could not start the update within an hour of its start time (the server was off, or the cron line is missing), the update is not installed: it ends as failed before installing with `window_missed`, nothing is changed, the Enterprise Administrators are told, and everyone who was warned is emailed that it is cancelled. Kainow's worker ends such an update by itself too (its regular sweep), so it does not wait for the updater. To install the release, approve it again for a new time.
@@ -817,11 +839,12 @@ Remove its crontab line. Nothing else ever starts the updater, so it then has no
 
 ### Updating by hand
 
-Without the updater, follow the same steps yourself, in the Kainow folder, at a time you have announced. Replace `vX.Y.Z` with the release, and keep the previous tag's name (`git describe --tags --exact-match`) in case you need to go back:
+Without the updater, follow the same steps yourself, in the Kainow folder, at a time you have announced. Replace `vX.Y.Z` with the release, and keep the previous tag's name (`git describe --tags --exact-match --match 'v*'`) in case you need to go back:
 
 ```
 git fetch --tags origin
 git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release-signers verify-tag vX.Y.Z
+sh scripts/use-release-images.sh vX.Y.Z
 docker compose stop api worker
 docker compose --profile ops run --rm ops node dist/ops/backup-cli.js --kind pre_update
 git -c advice.detachedHead=false checkout --detach vX.Y.Z
@@ -829,6 +852,8 @@ cp release/release-signers release-signers
 docker compose --profile ops --profile updater build
 docker compose run --rm migrate
 ```
+
+`use-release-images.sh` runs while Kainow is still running: it downloads the new images beside the running ones and checks the images tag against the running release's `release-signers`, as the updater does. Run the `build` line only when it did not say `Ready-made images for vX.Y.Z are in place.` (it says there are none, or that one could not be downloaded). If it says the images tag is not signed by the release key, or does not list an image, stop there: nothing has changed and Kainow is still running. Do not update, and tell the Product Owner. With the proxy profile, run the script as `COMPOSE_PROFILES=proxy sh scripts/use-release-images.sh vX.Y.Z`. If the Kainow folder has no `scripts/use-release-images.sh` (the running release is older than ready-made images), leave that line out and run the `build` line.
 
 **The update gate.** On an existing database `migrate` applies new migrations only when (1) a `pre_update` backup succeeded in the last 6 hours, taken of the database as it is now (the backup above), and (2) you approve this exact update in `.env`. Without them it changes nothing, prints what is missing with the exact commands, records the refusal in the audit trail and exits with an error, so `api` and `worker` do not start. The `docker compose run --rm migrate` line above shows the level it needs, for example:
 
@@ -980,10 +1005,10 @@ The checklist closes only once every step except the optional ones (Microsoft si
    ```
 
    Compose then uses a new, empty database volume, `kainow-live_kainow-db`.
-3. **Build and start the new project:**
+3. **Start the new project.** This release's images are already on this server (Compose builds any that are missing):
 
    ```
-   docker compose up -d --build
+   docker compose up -d
    ```
 
 4. **Prepare the database and invite the first Enterprise Administrator.** This applies the migrations, starts notices from now and emails a one-time setup link. It refuses any database that already holds users or projects, or tables of another application, and it never deletes anything:
