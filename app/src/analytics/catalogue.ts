@@ -108,7 +108,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
   ...audit('Operations', SYSTEM, 'update', [
     ['ops.release_available', 'The release check found a signed release newer than the running one; the tag only.'],
     ['ops.update_refused', 'The updater refused an approved update (for example the tag or its signature no longer matched); a fixed failure code.'],
-    ['ops.update_succeeded', 'An update was installed and Kainow passed its health checks; versions only.'],
+    ['ops.update_succeeded', 'An update was installed and Kainow passed its health checks; the version and whether its images were downloaded or built.'],
     ['ops.update_failed', 'An update failed, before or after the migration; a fixed failure code.'],
     ['ops.update_recovered', 'The server operator recovered from a failed update by restoring its pre-update backup (operator command); no secrets.'],
     ['ops.update_gate_refused', 'The migrate step refused new migrations: no fresh pre-update backup, or no approval of this update; the levels and what was missing only.'],

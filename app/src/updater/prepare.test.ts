@@ -6,10 +6,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { FakeRunner } from '../testing/fake-runner';
 import type { VerifyCode } from './git';
+import type { ImageName } from './images';
 import {
+  IMAGES_RETRY_MS,
+  IMAGES_WAIT_MS,
   PREPARE_LIMIT_MS,
   SPACE_MARGIN_GB,
   composeFlags,
+  imagesModeFrom,
   missingVariable,
   prepareWithStore,
   projectNameFor,
@@ -29,6 +33,10 @@ const GB = 1024 ** 3;
 const NOW = new Date('2026-12-01T04:00:00Z');
 const TAG_OBJECT = 'ab'.repeat(20);
 const COMMIT = 'cd'.repeat(20);
+const IMAGES_OBJECT = 'ef'.repeat(20);
+const ref = (name: ImageName) => `ghcr.io/ngohch/${name}@sha256:${name.length.toString(16).repeat(64)}`;
+/** A signed list naming the given images. */
+const imagesList = (...names: ImageName[]) => new Map(names.map((n) => [n, ref(n)] as const));
 
 class MemoryStore implements PrepareStore {
   state = 'approved';
@@ -108,6 +116,8 @@ describe('preparing an update', () => {
       workingTreeState: async () => ({ clean: true, changed: [], headTag: 'v1.0.0' }),
       fetchCandidate: async () => ({ ok: true, tagObject: TAG_OBJECT }),
       verifyCandidate: async () => ({ ok: true, commit: COMMIT, notes: 'Notes for v1.1.0\n\n- one change' }),
+      fetchImagesTag: async () => ({ ok: true, tagObject: IMAGES_OBJECT }),
+      verifyImagesTag: async () => ({ ok: true, images: imagesList('kainow-app', 'kainow-ops', 'kainow-updater', 'kainow-proxy') }),
     };
   });
   afterEach(async () => {
@@ -123,11 +133,27 @@ describe('preparing an update', () => {
     log: (l) => lines.push(l),
     statfs: () => (free === null ? null : { total: 500 * GB, free }),
     git,
+    // Most tests are about building; the images step's own tests choose pull or pull-only.
+    imagesMode: 'build',
     ...over,
   });
 
-  /** Docker answers: config ok, both configs alike (or as given), build ok, the image's version 1.1.0. */
-  function docker(over: { next?: string; build?: { code: number; stdout?: string; stderr?: string }; configQ?: { code: number; stderr: string } } = {}) {
+  /**
+   * Docker answers: config ok, both configs alike (or as given), build ok, the image's version 1.1.0; no proxy image
+   * unless `proxy`; each `docker pull` answers the next of `pulls` (0 once they are used up).
+   */
+  function docker(
+    over: {
+      next?: string;
+      build?: { code: number; stdout?: string; stderr?: string };
+      configQ?: { code: number; stderr: string };
+      proxy?: boolean;
+      pulls?: number[];
+    } = {},
+  ) {
+    const pulls = [...(over.pulls ?? [])];
+    runner.on('docker', ['image', 'inspect'], { code: over.proxy ? 0 : 1, stdout: '', stderr: '' });
+    runner.on('docker', ['pull'], () => ({ code: pulls.shift() ?? 0, stdout: '', stderr: '' }));
     runner.on('docker', ['compose'], (args) => {
       const i = args.indexOf('config');
       if (i >= 0 && args[i + 1] === '-q') return { code: over.configQ?.code ?? 0, stdout: '', stderr: over.configQ?.stderr ?? '' };
@@ -154,7 +180,7 @@ describe('preparing an update', () => {
     assert.deepEqual(store.verified, { tagObject: TAG_OBJECT, notes: 'Notes for v1.1.0\n\n- one change' });
     assert.deepEqual(
       store.steps.map((s) => `${s.step}:${s.outcome}`),
-      ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'build:passed'],
+      ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'images:skipped', 'build:passed'],
     );
     assert.deepEqual(added(), [`git -c advice.detachedHead=false worktree add --detach ${staging()} ${COMMIT}`]);
     assert.ok(!lines.some((l) => l.includes('hunter2')), 'config output is never logged');
@@ -532,6 +558,271 @@ describe('preparing an update', () => {
     runner.on('docker', ['compose'], { code: 1, stdout: '', stderr: 'POSTGRES_PASSWORD=hunter2 bad' }, { times: 1 });
     assert.equal(await resolveProjectName(runner, '/opt/Kainow', {}, (l) => lines.push(l)), 'kainow');
     assert.ok(!lines.some((l) => l.includes('hunter2')));
+  });
+
+  describe('the images step', () => {
+    let t: number;
+    let sleeps: number[];
+    let fetches: number;
+    /** pull or pull-only, on a clock that each sleep moves on. */
+    const pullDeps = (imagesMode: 'pull' | 'pull-only' = 'pull', over: Partial<PrepareDeps> = {}) =>
+      deps({
+        imagesMode,
+        now: () => new Date(t),
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          t += ms;
+        },
+        ...over,
+      });
+    const stepsOf = () => store.steps.map((s) => `${s.step}:${s.outcome}${s.code ? `:${s.code}` : ''}`);
+    const dockerOf = (verb: string) => runner.calls.filter((c) => c.cmd === 'docker' && c.args[0] === verb);
+    const built = () => runner.calls.some((c) => c.args.at(-1) === 'build');
+
+    beforeEach(() => {
+      t = NOW.getTime();
+      sleeps = [];
+      fetches = 0;
+      const fetchImagesTag = git.fetchImagesTag;
+      git.fetchImagesTag = async (...a) => {
+        fetches++;
+        return fetchImagesTag(...a);
+      };
+      git.verifyImagesTag = async () => ({ ok: true, images: imagesList('kainow-app', 'kainow-ops', 'kainow-updater') });
+    });
+
+    test('a signed list whose images all download: pulled, tagged and the registry reference removed; nothing built', async () => {
+      docker();
+      let seen: unknown[] = [];
+      git.verifyImagesTag = async (...a) => {
+        seen = a;
+        return { ok: true, images: imagesList('kainow-app', 'kainow-ops', 'kainow-updater', 'kainow-proxy') };
+      };
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.equal(store.state, 'ready');
+      assert.deepEqual(stepsOf(), ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'images:passed']);
+      assert.deepEqual(seen, [dir, 'v1.1.0', IMAGES_OBJECT, join(dir, 'release-signers'), COMMIT]);
+      assert.ok(!built(), 'nothing is built');
+      const images = runner.lines('docker').filter((l) => / (pull|tag|image rm) /.test(`${l} `));
+      assert.deepEqual(
+        images,
+        (['kainow-app', 'kainow-ops', 'kainow-updater'] as const).flatMap((n) => [
+          `docker pull ${ref(n)}`,
+          `docker tag ${ref(n)} ${n}:1.1.0`,
+          `docker image rm ${ref(n)}`,
+        ]),
+      );
+      assert.ok(dockerOf('pull').every((c) => c.opts?.timeoutMs === 20 * 60_000));
+      assert.deepEqual(dockerOf('run').at(-1)?.args, [
+        'run', '--rm', '--network', 'none', '--entrypoint', 'node', 'kainow-app:1.1.0', '-p', "require('/app/package.json').version",
+      ]);
+      assert.ok(lines.includes('Downloaded the signed ready-made images for v1.1.0.'));
+      assert.deepEqual(sleeps, []);
+    });
+
+    test('a registry reference that cannot be removed is logged, not fatal', async () => {
+      docker();
+      runner.on('docker', ['image', 'rm'], { code: 1, stdout: '', stderr: 'in use' });
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.equal(store.steps.at(-1)?.step, 'images');
+    });
+
+    test('the proxy image is needed when the proxy was built here: missing from the list → images_incomplete', async () => {
+      docker({ proxy: true });
+      assert.equal(await run(update(), pullDeps()), 'refused');
+      assert.equal((store.ends[0] as { code: string }).code, 'images_incomplete');
+      assert.deepEqual(store.steps.at(-1), { step: 'images', outcome: 'failed', code: 'images_incomplete' });
+      assert.ok(runner.lines('docker').includes('docker image inspect kainow-proxy:1.0.0'));
+      assert.deepEqual(dockerOf('pull'), []);
+      assert.ok(!built());
+
+      // Listed: pulled with the others.
+      store = new MemoryStore();
+      runner = new FakeRunner();
+      docker({ proxy: true });
+      git.verifyImagesTag = async () => ({ ok: true, images: imagesList('kainow-app', 'kainow-ops', 'kainow-updater', 'kainow-proxy') });
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.ok(runner.lines('docker').includes(`docker tag ${ref('kainow-proxy')} kainow-proxy:1.1.0`));
+    });
+
+    test('an empty or partial signed list is images_incomplete', async () => {
+      for (const images of [imagesList(), imagesList('kainow-app', 'kainow-ops')]) {
+        store = new MemoryStore();
+        runner = new FakeRunner();
+        docker();
+        git.verifyImagesTag = async () => ({ ok: true, images });
+        assert.equal(await run(update(), pullDeps()), 'refused');
+        assert.equal((store.ends[0] as { code: string }).code, 'images_incomplete');
+        assert.deepEqual(dockerOf('pull'), []);
+      }
+    });
+
+    test('a list that does not verify is refused at once: images_signature_invalid, nothing pulled or built', async () => {
+      docker();
+      git.verifyImagesTag = async () => ({ ok: false });
+      assert.equal(await run(update(), pullDeps()), 'refused');
+      assert.equal((store.ends[0] as { code: string }).code, 'images_signature_invalid');
+      assert.deepEqual(store.steps.at(-1), { step: 'images', outcome: 'failed', code: 'images_signature_invalid' });
+      assert.deepEqual(dockerOf('pull'), []);
+      assert.ok(!built());
+      assert.deepEqual(sleeps, []);
+      assert.ok(!existsSync(staging()));
+    });
+
+    test('pull: no images tag → tries every 5 minutes for 40 minutes, then builds', async () => {
+      assert.equal(IMAGES_RETRY_MS, 5 * 60_000);
+      assert.equal(IMAGES_WAIT_MS, 40 * 60_000);
+      docker();
+      git.fetchImagesTag = async () => {
+        fetches++;
+        return { ok: false };
+      };
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.equal(fetches, 9, 'at 0, 5 … 40 minutes');
+      assert.deepEqual(sleeps, Array(8).fill(IMAGES_RETRY_MS));
+      assert.deepEqual(stepsOf().slice(-2), ['images:skipped', 'build:passed']);
+      assert.ok(built());
+      assert.equal(lines.filter((l) => l === 'The ready-made images for v1.1.0 are not available yet; trying again in 5 minutes.').length, 8);
+      assert.ok(lines.includes('Building v1.1.0 from source: its ready-made images were not available.'));
+      // The build gets what is left of the hour.
+      assert.equal(runner.calls.find((c) => c.args.at(-1) === 'build')?.opts?.timeoutMs, PREPARE_LIMIT_MS - 40 * 60_000);
+    });
+
+    test('pull-only: no images tag for 40 minutes → failed_before_install images_unavailable, nothing built', async () => {
+      docker();
+      git.fetchImagesTag = async () => {
+        fetches++;
+        return { ok: false };
+      };
+      assert.equal(await run(update(), pullDeps('pull-only')), 'failed_before_install');
+      assert.equal(store.state, 'failed_before_install');
+      assert.equal((store.ends[0] as { code: string }).code, 'images_unavailable');
+      assert.deepEqual(store.steps.at(-1), { step: 'images', outcome: 'failed', code: 'images_unavailable' });
+      assert.equal(fetches, 9);
+      assert.ok(!built());
+    });
+
+    test('a pull that fails once succeeds on the next attempt after one wait', async () => {
+      docker({ pulls: [1] });
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.deepEqual(sleeps, [IMAGES_RETRY_MS]);
+      assert.equal(fetches, 2);
+      assert.deepEqual(stepsOf().slice(-1), ['images:passed']);
+      assert.ok(!built());
+
+      // A failed tag is "not available" too.
+      store = new MemoryStore();
+      runner = new FakeRunner();
+      sleeps = [];
+      docker();
+      runner.on('docker', ['tag'], { code: 1, stdout: '', stderr: 'no such image' }, { times: 1 });
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.deepEqual(sleeps, [IMAGES_RETRY_MS]);
+    });
+
+    test('build mode skips the images step without looking for the images tag', async () => {
+      docker();
+      assert.equal(await run(update(), deps({ imagesMode: 'build' })), 'ready');
+      assert.equal(fetches, 0);
+      assert.deepEqual(stepsOf().slice(-2), ['images:skipped', 'build:passed']);
+      assert.ok(lines.includes('KAINOW_RELEASE_IMAGES=build: building from source.'));
+    });
+
+    test('a cancel during the wait stops after that wait: staging removed, nothing recorded', async () => {
+      docker();
+      runner.on('git', ['-c', 'advice.detachedHead=false', 'worktree', 'add'], async () => {
+        await mkdir(staging(), { recursive: true });
+        return { code: 0, stdout: '', stderr: '' };
+      });
+      git.fetchImagesTag = async () => {
+        fetches++;
+        return { ok: false };
+      };
+      const d = pullDeps('pull', {
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          t += ms;
+          store.state = 'cancelled';
+        },
+      });
+      assert.equal(await run(update(), d), 'cancelled');
+      assert.equal(store.state, 'cancelled');
+      assert.deepEqual(store.ends, []);
+      assert.equal(fetches, 1);
+      assert.deepEqual(sleeps, [IMAGES_RETRY_MS]);
+      assert.deepEqual(stepsOf().slice(-1), ['images:skipped']);
+      assert.ok(!existsSync(staging()));
+      assert.ok(!built());
+    });
+
+    test('a pull never runs past the 40-minute wait, so a fall back still has the rest of the hour to build', async () => {
+      // Each pull takes the given minutes and fails; with no minutes it runs until its time limit (a timeout).
+      const took = [19, 10];
+      runner.on('docker', ['pull'], (_args, opts) => {
+        const ms = took.length ? took.shift()! * 60_000 : opts!.timeoutMs!;
+        t += ms;
+        return { code: ms === opts!.timeoutMs ? 124 : 1, stdout: '', stderr: '' };
+      });
+      docker();
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      // Attempts at 0 (until 19), 24 (until 34) and 39: the last pull may only run to minute 40.
+      assert.deepEqual(dockerOf('pull').map((c) => c.opts?.timeoutMs), [20 * 60_000, 16 * 60_000, 1 * 60_000]);
+      assert.deepEqual(stepsOf().slice(-2), ['images:skipped', 'build:passed']);
+      assert.equal(runner.calls.find((c) => c.args.at(-1) === 'build')?.opts?.timeoutMs, PREPARE_LIMIT_MS - IMAGES_WAIT_MS);
+    });
+
+    test('an attempt with no time left in the wait downloads nothing: not available', async () => {
+      docker();
+      // The images tag appears only at minute 40, when the wait is over.
+      git.fetchImagesTag = async () => {
+        fetches++;
+        return t - NOW.getTime() >= IMAGES_WAIT_MS ? { ok: true, tagObject: IMAGES_OBJECT } : { ok: false };
+      };
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.equal(fetches, 9);
+      assert.deepEqual(dockerOf('pull'), []);
+      assert.deepEqual(stepsOf().slice(-2), ['images:skipped', 'build:passed']);
+    });
+
+    test('the downloaded version check uses the api image the staged configuration names', async () => {
+      const next = JSON.parse(dbJson()) as { services: Record<string, { image: string }> };
+      next.services.api.image = 'kainow-app-custom:1.1.0';
+      docker({ next: JSON.stringify(next) });
+      assert.equal(await run(update(), pullDeps()), 'ready');
+      assert.equal(dockerOf('run').at(-1)?.args[6], 'kainow-app-custom:1.1.0');
+    });
+
+    test('a failed update also deletes the private ref of the images tag', async () => {
+      docker();
+      git.verifyImagesTag = async () => ({ ok: false });
+      assert.equal(await run(update(), pullDeps()), 'refused');
+      const g = runner.lines('git');
+      assert.ok(g.includes('git update-ref -d refs/kainow/candidate/v1.1.0'));
+      assert.ok(g.includes('git update-ref -d refs/kainow/candidate-images/v1.1.0'));
+    });
+
+    test('a pulled kainow-app that does not carry the release version ends build_failed', async () => {
+      runner.on('docker', ['run'], { code: 0, stdout: '1.0.9\n', stderr: '' }, { times: 1 });
+      docker();
+      assert.equal(await run(update(), pullDeps()), 'failed_before_install');
+      assert.equal((store.ends[0] as { code: string }).code, 'build_failed');
+      assert.deepEqual(store.steps.at(-1), { step: 'images', outcome: 'failed', code: 'build_failed' });
+      assert.ok(!built());
+    });
+
+    test('imagesModeFrom: trimmed and lower-cased; empty is pull; anything else is pull, logged', () => {
+      const said: string[] = [];
+      const log = (l: string) => said.push(l);
+      assert.equal(imagesModeFrom('pul', log), 'pull');
+      assert.deepEqual(said, ['KAINOW_RELEASE_IMAGES "pul" is not pull, pull-only or build; using pull.']);
+      said.length = 0;
+      assert.equal(imagesModeFrom(' Pull-Only ', log), 'pull-only');
+      assert.equal(imagesModeFrom('BUILD', log), 'build');
+      assert.equal(imagesModeFrom('pull', log), 'pull');
+      assert.equal(imagesModeFrom(undefined, log), 'pull');
+      assert.equal(imagesModeFrom('  ', log), 'pull');
+      assert.deepEqual(said, []);
+    });
   });
 
   test('projectNameFor follows Compose: COMPOSE_PROJECT_NAME, else the folder name lower-cased', () => {

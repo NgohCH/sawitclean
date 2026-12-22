@@ -210,6 +210,8 @@ services:
       NODE_ENV: production
       KAINOW_INSTALL_DIR: ${KAINOW_INSTALL_DIR:-/KAINOW_INSTALL_DIR-not-set}
       HOME: /home/kainow
+      # pull (the default): download the signed ready-made images, else build; pull-only: never build; build: never download.
+      KAINOW_RELEASE_IMAGES: ${KAINOW_RELEASE_IMAGES:-pull}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - type: bind

@@ -1,0 +1,41 @@
+# Findings the image scan allows, for the updater image only (security.yml and release-images.yml).
+# Docker Compose 5.8.1, the newest release, is built with parts that have these known weaknesses, and Docker has not
+# published a fixed one. Kainow runs Compose only as a command on the server and never offers it to the network.
+# The Product Owner allowed them until 31 January 2027 (decided 22 December 2026): from 1 February the scan fails again.
+# When Docker publishes a fixed Compose, take it in app/Dockerfile and delete these entries.
+vulnerabilities:
+  - id: CVE-2026-78661 # golang.org/x/net
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97044 # golang.org/x/net and Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97047 # golang.org/x/net and Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97048 # Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97049 # Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97050 # Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.
+  - id: CVE-2026-97053 # Go
+    paths:
+      - usr/libexec/docker/cli-plugins/docker-compose
+    expired_at: 2027-02-01
+    statement: No fixed Docker Compose release yet; used only as a local command.

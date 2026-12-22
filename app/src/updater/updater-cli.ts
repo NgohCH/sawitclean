@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { Pool } from 'pg';
 import { defaultStatfs } from '../ops/storage-check';
 import { installUpdate } from './install';
-import { prepareUpdate, resolveProjectName } from './prepare';
+import { imagesModeFrom, prepareUpdate, resolveProjectName } from './prepare';
 import { pgRecoverStore, runRecover } from './recover';
 import { RealRunner, maskSecrets } from './runner';
 import { UPDATER_TEXT, runUpdaterCli } from './tick';
@@ -59,7 +59,20 @@ async function main(): Promise<number> {
       installDir,
       now,
       log,
-      prepare: async (u) => prepareUpdate({ pool, runner, installDir, projectName: await projectName(), now, log, statfs: defaultStatfs }, u),
+      prepare: async (u) =>
+        prepareUpdate(
+          {
+            pool,
+            runner,
+            installDir,
+            projectName: await projectName(),
+            now,
+            log,
+            statfs: defaultStatfs,
+            imagesMode: imagesModeFrom(process.env.KAINOW_RELEASE_IMAGES, log),
+          },
+          u,
+        ),
       // The db container is never restarted by an install (only api, worker and migrate), so this pool's connection,
       // which holds the tick's session lock, stays up throughout.
       install: async (u) => installUpdate({ pool, runner, installDir, projectName: await projectName(), now, log }, u),

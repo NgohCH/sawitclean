@@ -191,6 +191,8 @@ test('two automatic updates in a row: the folder is on the new release tag after
     projectName: 'kainow',
     now: () => new Date(t),
     log: (l: string) => lines.push(l),
+    // Built from the test releases; downloading ready-made images is tested in prepare.test.ts.
+    imagesMode: 'build' as const,
   };
 
   for (const [from, to] of [

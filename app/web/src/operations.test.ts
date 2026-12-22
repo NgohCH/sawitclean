@@ -204,12 +204,13 @@ test('bannerLines: the scheduled update for everyone; the recovery warning for a
   assert.deepEqual(bannerLines({ protective: true, scheduled: null, admin }, false, now), [BANNER_EVERYONE]);
 });
 
-const STEP_NAMES = ['space', 'working_tree', 'verify', 'staging', 'compatibility', 'build', 'recheck', 'maintenance_on', 'backup', 'stop'];
+const STEP_NAMES = ['space', 'working_tree', 'verify', 'staging', 'compatibility', 'images', 'build', 'recheck', 'maintenance_on', 'backup', 'stop'];
 const MORE_STEPS = ['switch_code', 'migrate', 'start', 'health', 'maintenance_off', 'tidy', 'go_back', 'notice_page'];
 
 test('every update step has words', () => {
   for (const s of [...STEP_NAMES, ...MORE_STEPS]) assert.notEqual(stepWords(s), s);
   assert.equal(stepWords('new_step'), 'New step');
+  assert.equal(stepWords('images'), 'Ready-made images');
 });
 
 test('the resume space check names the 2 GB margin above the floor (M6)', () => {

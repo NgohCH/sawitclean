@@ -128,6 +128,8 @@ describe('preparing an update (database and real git)', { skip: SKIP_NO_DB }, ()
       now: () => new Date((t += 1000)),
       log: (l) => lines.push(l),
       statfs: () => ({ total: 500 * GB, free: 100 * GB }),
+      // These tests are about building and recording; the images step's own tests are in prepare.test.ts.
+      imagesMode: 'build',
     };
     return { d, lines, runner };
   }
@@ -154,6 +156,7 @@ describe('preparing an update (database and real git)', { skip: SKIP_NO_DB }, ()
       'verify:passed',
       'staging:passed',
       'compatibility:passed',
+      'images:skipped',
       'build:passed',
     ]);
     assert.deepEqual(await changes(u.id), ['approved>preparing', 'preparing>ready']);
@@ -173,7 +176,7 @@ describe('preparing an update (database and real git)', { skip: SKIP_NO_DB }, ()
     const u = await seedUpdate();
     const { d } = deps();
     assert.equal(await prepareUpdate({ ...d, now: () => NOW }, u), 'ready');
-    assert.deepEqual(await steps(u.id), ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'build:passed']);
+    assert.deepEqual(await steps(u.id), ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'images:skipped', 'build:passed']);
   });
 
   test('a refusal records its code, audit and notice, and removes staging', async (t) => {
@@ -249,7 +252,7 @@ describe('preparing an update (database and real git)', { skip: SKIP_NO_DB }, ()
     assert.equal(await prepareUpdate(d, { ...u, state: 'preparing' }), 'ready');
     const s = await steps(u.id);
     assert.equal(s[0], 'build:failed');
-    assert.deepEqual(s.slice(1), ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'build:passed']);
+    assert.deepEqual(s.slice(1), ['space:passed', 'working_tree:passed', 'verify:passed', 'staging:passed', 'compatibility:passed', 'images:skipped', 'build:passed']);
     assert.deepEqual(await changes(u.id), ['preparing>ready'], 'no second approved>preparing');
     assert.equal((await row(u.id)).state, 'ready');
   });

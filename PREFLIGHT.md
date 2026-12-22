@@ -58,7 +58,7 @@ There are four stages:
 
 **Start and sign in**
 
-- [ ] `docker compose up -d --build` finished, and `docker compose ps` shows `api`, `worker` and `db` running ("Install", step 2).
+- [ ] `docker compose up -d` (with the ready-made images) or `docker compose up -d --build` finished, and `docker compose ps` shows `api`, `worker` and `db` running ("Install", step 2).
 - [ ] The setup invitation was sent to the first Administrator ("Install", step 3).
 - [ ] The starting AI spend settings are saved ("Install", step 4).
 - [ ] The first Administrator signed in and finished **Set up your organisation**: name, email domains, at least one department. **The 14 days for backups start now.**

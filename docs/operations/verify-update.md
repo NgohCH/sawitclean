@@ -268,7 +268,7 @@ The first tick after approval prepares it: Kainow keeps running while the folder
 
 - In the browser, before the tick: the banner with the start time and length.
 - During the tick: the page says "Kainow is being updated. You can read; changes are paused until the update finishes." (read-only), then the address stops answering while `api` is stopped (`docker compose ps`).
-- After it: the Operations page shows the update succeeded, with every step. Running version `0.0.2`. Also: `git -C "$K" describe --tags --exact-match` prints `v0.0.2`.
+- After it: the Operations page shows the update succeeded, with every step. Running version `0.0.2`. Also: `git -C "$K" describe --tags --exact-match --match 'v*'` prints `v0.0.2`.
 - The pre-update backup is recorded: the backups list on the Operations page has a `pre_update` run, succeeded, and the backup folder has its files.
 - The migration applied: `docker compose exec -T db psql -U kainow -d kainow -Atc "SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 2"` shows `0035_verify_update_marker.sql`.
 - The trusted file was refreshed from the release: `cmp release-signers release/release-signers` prints nothing.
@@ -313,7 +313,7 @@ Run a manual backup first if the last one is more than 24 hours old (B3's comman
 
   Check it on that same tick, in the form INSTALL.md gives for mail, which writes everything to the log but prints only that line: `docker compose --profile updater run --rm updater node dist/updater/updater-cli.js tick 2>&1 | tee -a "$V/kainow-ops.log" | grep -F "After a failed update"`. Do not expect it from a second tick: the reminder is printed once, then repeated only after 24 hours (`recoveryLineDue` in `app/src/updater/tick.ts`).
 - `curl -i http://127.0.0.1:3000/` answers status 503 with the fixed page "Kainow is unavailable after a failed update. Nothing you saved before the update started has been lost. Please contact your Administrator." (`docker compose --profile updater ps notice` shows the `notice` service).
-- `git -C "$K" describe --tags --exact-match` prints `v0.0.2` (the folder is already back on the previous release).
+- `git -C "$K" describe --tags --exact-match --match 'v*'` prints `v0.0.2` (the folder is already back on the previous release).
 - The database is as the failed migration left it: `docker compose exec -T db psql -U kainow -d kainow -Atc "SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1"` still shows `0035_verify_update_marker.sql`.
 - A second tick within the day prints no repeat of the line; it repeats once 24 hours have passed since the failure or the last reminder. Waiting for that is not required; the automated tests cover it.
 
