@@ -198,7 +198,7 @@ Write the real value of `$V/origin.git` (print it with `echo "$V/origin.git"`) i
 
  Compose merges the lists, so the service's own mounts stay. Check it with `docker compose config -q` (prints nothing when valid; never run it without `-q` where others can see the screen).
 
-Build and start, and invite the administrator, as INSTALL.md "Install" steps 2 to 6 say. With `LOG_SIGN_IN_CODES=true` the setup link and the sign-in code are in `docker compose logs api`. Use `admin@example.org`, finish **Set up your organisation** with the domain `example.org` and one department. Saving the starting spend settings (step 4) is not needed for this check.
+Build and start, and invite the administrator, as INSTALL.md "Install" steps 2 to 6 say. With `LOG_SIGN_IN_CODES=true` the invite command prints the setup link itself, and the sign-in code is in `docker compose logs api`. Use `admin@example.org`, finish **Set up your organisation** with the domain `example.org` and one department. Saving the starting spend settings (step 4) is not needed for this check.
 
 ### B3. A throwaway backup folder and key, and one backup
 

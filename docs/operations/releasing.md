@@ -38,6 +38,18 @@ Only the Product Owner (PO) publishes releases. A release is an annotated git ta
 
 ## Making a release
 
+**The order before every release, candidates included** (the Product Owner's decision, 23 December 2026). The release notes are the last thing written, so that they describe exactly what ships:
+
+1. Every change for the release is merged, and nothing else is merged until the release is out.
+2. The full test runs on GitHub are green on `main` at that commit.
+3. Write the release notes: the `## X.Y.Z` section of `CHANGELOG.md`. Kainow's Operations page shows them as plain text, so use short sentences and simple lists, without headings, bold or tables. Say first **whether anything changes in how Kainow looks or works for people**, then how urgent the update is and what happens if an installation waits, then what to do before and after updating.
+4. The Product Owner reads the notes, and they are merged through a pull request with CI green. If any other change has to go in after this, start again at step 2.
+5. Run the release script, as below.
+
+Keep the existing look where possible: people have to learn every change to a screen. A release that does change it says so at the top of its notes.
+
+**The steps:**
+
 1. On `main` of a clone of `NgohCH/sawitclean` (`origin` is `https://github.com/NgohCH/sawitclean.git`), up to date with `origin/main`, with a clean working tree.
 2. Check that `CHANGELOG.md` has a section headed `## X.Y.Z` or `## X.Y.Z-rc.N` with this release's entries. `## 0.1.0-rc.1` is already there; for a later release, add the section and move into it the entries from `## Unreleased` that it ships. Any change to it reaches `main` through a pull request with CI green. The section is the release notes and the tag message.
 3. Rehearse, from the repository root. This works in a throwaway clone and pushes nothing:

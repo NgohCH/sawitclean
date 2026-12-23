@@ -1,2 +1,4 @@
 # A false positive: a permission table row in the specification, not a key.
 b2319aaa2219880fc43aca70bcec0e6c57c0e37f:docs/Kainow-V1.0-Consolidated-Product-Specification-and-Decision-Register.md:generic-api-key:185
+# A false positive: the release key's public fingerprint, also printed in INSTALL.md, not a key.
+ed1762589e5a5220b73188a731acf3331dfeacd4:docs/release/v0.1-rc1-publication.md:generic-api-key:8
