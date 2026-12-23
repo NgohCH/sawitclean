@@ -1,15 +1,60 @@
 # Changelog
 
-Each release has a section headed `## X.Y.Z`. The release script (`scripts/release.mjs`) uses that section as the release notes and as the message of the signed tag.
-
-## 0.1.0-rc.1
-
-- First release candidate of the v0.1.0 test release, published as a GitHub pre-release from the public repository NgohCH/sawitclean. Installations check this repository for updates and install only a release whose signature verifies against their trusted signers file.
-- Release candidates are named vX.Y.Z-rc.N and are offered only to installations that are themselves on a candidate; the final v0.1.0 follows once the candidates have been tried.
-- The web app has an "About this test release" page with the known issues and where to send feedback.
-- Everything listed under "Unreleased" in CHANGELOG.md is part of this test release: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.1/CHANGELOG.md
+Each release has a section headed `## X.Y.Z`. The release script (`scripts/release.mjs`) uses that section as the release notes and as the message of the signed tag. It is plain text, because Kainow's Operations page shows it as it stands; the changes of a candidate in detail follow under "Details of …".
 
 ## Unreleased
+
+Nothing yet.
+
+## 0.1.0-rc.2
+
+LOOK AND FEEL: CHANGES ON EVERY PAGE. Tell people before you approve this update.
+- Text is smaller. Everyday text goes from 16 px to 12 px.
+- Pages are a warm off-white, with white rounded boxes and pill-shaped buttons, in every colour scheme.
+- People who have not chosen a colour scheme see Crimson instead of Red, unless your organisation has set its own colour. A scheme somebody chose is kept.
+- On settings pages, press a value to change it. Lists, such as Holidays, keep their Change button.
+- The chart boxes on Home open as tables. Press "Show as a chart" to see the chart.
+- On Analytics, a breakdown opens right under the figure you press.
+- On a wide screen, Operations, My profile and the settings pages show their boxes two to a row.
+- In a project's header, "Stages" is now called "Type of project".
+- The menus and the steps of everyday work stay the same.
+- There is no switch back to the earlier look. Choosing the Red scheme brings back the red colour only.
+
+HOW URGENT: INSTALL SOON if you use Kainow's own HTTPS proxy. Otherwise it can wait for a quiet time.
+- This release replaces parts of the HTTPS proxy and of the updater that had known security weaknesses.
+- If you wait, Kainow keeps working as it does now. The proxy is the part other computers connect to, so do not leave it on the older version for long.
+
+NEW: A SAMPLE PROJECT TO PRACTISE ON
+- Everyone from your organisation sees a made-up project, marked Tutorial, for 30 days, with a guided tour of eight steps. People who already use Kainow get their 30 days from their first visit after the update.
+- What a person changes in it is only theirs, and is cleared when they sign out. It sends no email, uses no AI and is not counted in any figure.
+- Anyone can remove it from their own view. An Enterprise Administrator can turn it off for everyone under Settings, Work rules, Sample project.
+- External partners do not see it.
+
+BEFORE YOU UPDATE
+- This is the first update from one Kainow release to another. Try it on a test server first if you have one.
+- Have a successful backup less than 24 hours old, and at least 4 GB free on the server's disk above Kainow's safe level.
+- Choose a quiet time and keep the suggested 30 minutes. Kainow pauses changes, makes a backup, and is then unavailable until the new version has started and passed its checks.
+- No new setting is needed. The update adds to the database by itself and changes no existing records.
+- This update is built on your server beforehand, while Kainow keeps running. That can take up to an hour.
+
+AFTER YOU UPDATE
+- If you use Kainow's HTTPS proxy, the updater does not replace it. In the Kainow folder on the server, run: docker compose --profile proxy up -d --build
+- Tell people about the new look and the sample project. The user guide has new pictures.
+
+ALSO CHANGED
+- Later updates can download signed, ready-made copies of Kainow instead of building them on your server.
+- Kainow opens fewer database connections, so the database needs less memory.
+- The About page explains what Kainow does and how it protects your information.
+- The name Kainow in the side menu opens Home.
+- Boxes that scroll their own text can now be reached and scrolled with the keyboard in every browser.
+- The install guide is corrected after the first clean install on a Linux server.
+
+KNOWN LIMIT
+- Docker has not yet fixed seven known weaknesses in Docker Compose, which the updater contains. Kainow runs it only as a command on the server and never offers it to the network.
+
+Every change in detail: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.2/CHANGELOG.md
+
+## Details of 0.1.0-rc.2
 
 - **Install guide corrected from the first clean install on a Linux VM.** INSTALL.md now checks the VM's internet access and clock before Docker, gives Ubuntu the whole system disk, says how to open Kainow on a server without a screen, creates both key files without Node.js, and names the right place for the setup link (printed by the invite command) and for project invitation links (the worker's log). `.env.example` has a line for `KAINOW_BACKUP_DIR` and shows the current database memory defaults. No change to an installation that already runs.
 - **A new look on every page (D191).** A warm off-white page with white, rounded cards, pill-shaped buttons and one typeface, the same in every colour scheme and in Dark. Text is smaller throughout: body text is 12 px instead of 16 px, and nothing is under 9 px. The gap between summary boxes is doubled (24 px instead of 12 px).
@@ -29,6 +74,18 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 - **Ready-made images: installs and updates no longer compile Kainow on the server (theme G, C140).** For each release GitHub builds the app, ops, updater and proxy images and publishes them on `ghcr.io/ngohch`, and the Product Owner signs their fingerprints with the release key as a second tag, `images/vX.Y.Z` (`scripts/release-images.mjs`; `docs/operations/releasing.md`). The updater checks that tag against the installation's own `release-signers`, downloads the images by fingerprint and names them for the release; when a release has no such tag, or the images cannot be downloaded within 40 minutes, it builds them as before. An images tag that fails the check ends the update instead. `KAINOW_RELEASE_IMAGES` in `.env` chooses `pull` (the default), `pull-only` or `build`. First installs, hand updates and restores use `scripts/use-release-images.sh vX.Y.Z`, then `docker compose up -d` (INSTALL.md, "Install", step 2). The recommended server size is unchanged.
 - **Security fixes in the updater and proxy images.** The updater image now has Docker's command-line tool 29.10.2 and Compose 5.8.1; the proxy image has Alpine's latest security fixes, and its Caddy is built with patched copies of two libraries.
 - **The API holds fewer database connections.** Everything in the API that hands work to the worker (AI extraction, analysis and assist, the email nudge and the shared-item nudge) now shares one queue client of at most 3 connections. Before, each started its own, with up to 10 connections each; the load test saw 26–41 connections in all, and each costs the database memory.
+
+## 0.1.0-rc.1
+
+- First release candidate of the v0.1.0 test release, published as a GitHub pre-release from the public repository NgohCH/sawitclean. Installations check this repository for updates and install only a release whose signature verifies against their trusted signers file.
+- Release candidates are named vX.Y.Z-rc.N and are offered only to installations that are themselves on a candidate; the final v0.1.0 follows once the candidates have been tried.
+- The web app has an "About this test release" page with the known issues and where to send feedback.
+- Everything listed under "Unreleased" in CHANGELOG.md is part of this test release: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.1/CHANGELOG.md
+
+## Details of 0.1.0-rc.1
+
+Listed under "Unreleased" when 0.1.0-rc.1 was published.
+
 - **The web app starts with less to load.** Administrator screens (People, AI, Analytics, Operations, the settings pages and the like), Leadership and the contract register are now loaded the first time they are opened, not at sign-in: 1,416 KB loaded at start instead of 1,755 KB (400 KB instead of 505 KB compressed). If a tab left open across an update opens such a screen, it reloads once to pick up the new release; should that fail, the screen says so and offers to reload.
 - **A smaller image.** The image no longer carries the Alpine (musl) build of the PDF library's canvas package, which a Debian image never loads (32 MB less in each of the app, ops and updater images). Reading PDFs is unchanged.
 - **The updater's crontab line runs two minutes after the storage check** (`2-59/5` instead of `*/5`, INSTALL.md, "Updates"), so their two short-lived containers never start together on a small VM. A crontab with the old line works as before.
@@ -38,7 +95,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 - **A faster Work tab.** Migration 0067 adds two indexes: the Work tab no longer reads every task of the organisation once per listed task to find its follow-up (its query went from 14.6 ms to 1.0 ms on the load-test data, and the gap grows with the number of tasks), and a project's decisions are found without reading every decision. Indexes only; no data changes.
 - **The recommended server is now 2 virtual CPUs and 4 GB of memory** (it was to start from 4 and 8 GB), for up to about 200 people (INSTALL.md, "Recommended VM size"; PREFLIGHT.md). The Hyper-V steps in INSTALL.md make a VM of that size.
 - **Smaller database memory settings.** PostgreSQL now starts with settings that fit a 4 GB VM (`shared_buffers` 256 MB instead of 2 GB, `effective_cache_size` 1 GB, `work_mem` 8 MB, `maintenance_work_mem` 64 MB, 128 MB of shared memory). INSTALL.md, "Database memory", has a table of values for 2, 4, 8 and 16 GB VMs. An installation that never set these in `.env` gets the new values at its next start; to keep the earlier ones, set them in `.env` first.
-- **A Crimson colour scheme.** Customise and My profile offer Crimson beside Red, Teal, Blue, Plum and Slate: a crimson accent on a warm off-white page with white cards, a charcoal dark side menu with pink group headings, Inter type with heavy headings, rounded cards, pill-shaped buttons, tabs and stages, and a soft glow on the main button. Dark has a charcoal version.
+- **A Crimson colour scheme.** Customise and My profile offer Crimson beside Red, Teal, Blue, Plum and Slate: a crimson accent on a warm off-white page with white cards, a charcoal dark side menu with pink group headings, Inter type with heavy headings, rounded cards, pill-shaped buttons, tabs and stages, and a soft glow on the main button. Dark has a charcoal version. The default look and the other schemes are unchanged.
 - **A press on Post in a discussion no longer misses.** A thread now opens with its analysis status, its Settings › AI line and the project already in place, so nothing above the message box moves down while the page loads (it moved by 28 px or more, and a quick press on Post could land beside the button in Safari's engine).
 - **Limits for reading uploaded Excel files.** A task list imported from .xlsx is now read within the same time and memory limits as a contract upload, away from the rest of Kainow; a file that needs more than that is refused with a plain message.
 - **Making the Linux VM on Hyper-V.** INSTALL.md has a new section for a Windows host: making the VM (2 CPUs, 4 GB, an 80 GB disk and a 100 GB backup disk, the Secure Boot template Ubuntu needs), installing Ubuntu, taking out the ISO, connecting over SSH, preparing the backup disk and setting the time zone. The Linux VM steps also say what to do when `apt-get` times out on a country mirror, and how to check that Docker is running.
