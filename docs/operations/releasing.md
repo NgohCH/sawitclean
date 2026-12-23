@@ -51,7 +51,7 @@ Keep the existing look where possible: people have to learn every change to a sc
 **The steps:**
 
 1. On `main` of a clone of `NgohCH/sawitclean` (`origin` is `https://github.com/NgohCH/sawitclean.git`), up to date with `origin/main`, with a clean working tree.
-2. Check that `CHANGELOG.md` has a section headed `## X.Y.Z` or `## X.Y.Z-rc.N` with this release's entries. `## 0.1.0-rc.1` is already there; for a later release, add the section and move into it the entries from `## Unreleased` that it ships. Any change to it reaches `main` through a pull request with CI green. The section is the release notes and the tag message.
+2. Check that `CHANGELOG.md` has a section headed `## X.Y.Z` or `## X.Y.Z-rc.N` with this release's entries. `## 0.1.0-rc.1` is already there; for a later release, add the section with the notes in plain text, and move the entries it ships from `## Unreleased` to `## Details of X.Y.Z` (or `## Details of X.Y.Z-rc.N`) right below it. Any change to it reaches `main` through a pull request with CI green. The section is the release notes and the tag message.
 3. Rehearse, from the repository root. This works in a throwaway clone and pushes nothing:
 
    ```
