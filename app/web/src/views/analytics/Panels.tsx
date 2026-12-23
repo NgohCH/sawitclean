@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../api.ts';
 import { blockedText } from '../../ai.ts';
 import {
@@ -24,6 +24,7 @@ import {
   type TrendsPanel,
   chartBars,
   chartTableEquivalent,
+  drillScroll,
   drillValueText,
   onTimeSeries,
   byProjectName,
@@ -53,10 +54,18 @@ export interface DrillTarget {
   measure: DrillMeasure;
 }
 
+/** Opens a drill-down. `from` is the figure pressed: the breakdown opens under it. */
+export type OnDrill = (t: DrillTarget, from: HTMLElement) => void;
+
+/** The figure whose breakdown is open, so that it shows as pressed. */
+export const OpenDrill = createContext<DrillTarget | null>(null);
+
 /** A count that opens its drill-down. The accessible name starts with the figure shown. */
-export function DrillButton({ text, target, onDrill }: { text: string; target: DrillTarget; onDrill: (t: DrillTarget) => void }) {
+export function DrillButton({ text, target, onDrill }: { text: string; target: DrillTarget; onDrill: OnDrill }) {
+  const at = useContext(OpenDrill);
+  const open = at !== null && at.level === target.level && at.id === target.id && at.measure === target.measure;
   return (
-    <Button type="button" variant="quiet" size="small" aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={() => onDrill(target)}>
+    <Button type="button" variant="quiet" size="small" className="drill-link" aria-expanded={open} aria-label={`${text}: ${DRILL_LABELS[target.measure]}, ${target.name}. Show the breakdown`} onClick={(e) => onDrill(target, e.currentTarget)}>
       {text}
     </Button>
   );
@@ -128,7 +137,7 @@ export function ProgressView({
   columns: string[];
   mode: ChartMode;
   onMode: (m: ChartMode) => void;
-  onDrill: (t: DrillTarget) => void;
+  onDrill: OnDrill;
   csv: ReactNode;
 }) {
   const cell = (r: ProgressRow, c: string) => {
@@ -204,7 +213,7 @@ export function ProgressView({
 }
 
 /** Panel 2: Project problems (spec 7.2 item 2). */
-export function ProblemsView({ data, columns, onDrill, csv }: { data: ProblemsPanel; columns: string[]; onDrill: (t: DrillTarget) => void; csv: ReactNode }) {
+export function ProblemsView({ data, columns, onDrill, csv }: { data: ProblemsPanel; columns: string[]; onDrill: OnDrill; csv: ReactNode }) {
   const keys = columns.filter((c): c is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(c));
   type Total = { id: string; name: string; projects: number; counts: ProblemCounts; level: DrillLevel; target: string | null };
   const totals: Total[] = [
@@ -335,8 +344,12 @@ export function TrendsView({ data, modes, onMode, csv }: { data: TrendsPanel; mo
 
 type DrillRecord = NonNullable<DrillResult['records']>[number];
 
-/** The drill-down under a panel: counts by level, and at project level the records for a participant only. */
-export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: DrillTarget[]; query: string; onDrill: (t: DrillTarget) => void; onBack: () => void; onClose: () => void }) {
+/**
+ * The drill-down: counts by level, and at project level the records for a participant only. It lies over the rows right
+ * under the figure that opened it (`from`), so it is never out of sight below a long table. Escape, a press elsewhere or
+ * moving the keyboard focus out of it closes it. Its parent is the positioned element it is placed in.
+ */
+export function Drill({ stack, from, query, onDrill, onBack, onClose }: { stack: DrillTarget[]; from: HTMLElement; query: string; onDrill: OnDrill; onBack: () => void; onClose: () => void }) {
   const t = stack[stack.length - 1];
   const [result, setResult] = useState<DrillResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -355,15 +368,71 @@ export function Drill({ stack, query, onDrill, onBack, onClose }: { stack: Drill
     };
   }, [t.level, t.id, t.measure, query]);
 
+  const box = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [top, setTop] = useState(0);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Under the figure's cell, and still there when the tables above change size.
+  useLayoutEffect(() => {
+    const room = box.current?.offsetParent;
+    if (!room) return;
+    const place = () => {
+      if (!from.isConnected) return close.current();
+      setTop((from.closest('td, th') ?? from).getBoundingClientRect().bottom - room.getBoundingClientRect().top);
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [from]);
+  // Each step is read from its heading; what was pressed inside the breakdown is gone by then.
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [from, t]);
+  // Opened low on the screen, the page moves up just enough to show it, and never past the figure that was pressed.
+  useEffect(() => {
+    if (!box.current) return;
+    const by = drillScroll({ figureTop: from.getBoundingClientRect().top, boxBottom: box.current.getBoundingClientRect().bottom, screen: window.innerHeight });
+    if (by > 0) window.scrollBy(0, by);
+  }, [from, top, result, error]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      close.current();
+      from.focus();
+    };
+    // Another figure opens its own breakdown in place of this one, so its press is left to it.
+    const onPress = (e: PointerEvent) => {
+      const at = e.target as Element;
+      if (!box.current?.contains(at) && !at.closest('.drill-link')) close.current();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPress);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPress);
+    };
+  }, [from]);
+
   const next: DrillLevel | null = t.level === 'org' ? 'department' : t.level === 'department' ? 'project' : null;
   const label = DRILL_LABELS[t.measure];
   return (
-    <Box className="drill" labelledBy="drill-heading" aria-live="polite">
+    <Box
+      ref={box}
+      className="drill"
+      labelledBy="drill-heading"
+      aria-live="polite"
+      style={{ top }}
+      onBlur={(e) => {
+        // Not when the window itself loses the focus, or what had it went away.
+        const to = e.relatedTarget as Element | null;
+        if (to && to !== from && !e.currentTarget.contains(to)) onClose();
+      }}
+    >
       <div className="row">
-        <h3 id="drill-heading">{label}: {t.name}</h3>
+        <h3 id="drill-heading" ref={heading} tabIndex={-1}>{label}: {t.name}</h3>
         <span className="inline-form">
           {stack.length > 1 && <Button type="button" variant="quiet" onClick={onBack}>Back to {stack[stack.length - 2].name}</Button>}
-          <Button type="button" variant="quiet" onClick={onClose}>Close the breakdown</Button>
+          <Button type="button" variant="quiet" onClick={() => { onClose(); from.focus(); }}>Close the breakdown</Button>
         </span>
       </div>
       {error && <Notice tone="error">{error}</Notice>}

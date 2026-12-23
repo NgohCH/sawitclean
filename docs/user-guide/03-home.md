@@ -8,7 +8,7 @@ Home is the first page you see after signing in. It answers two questions at a g
 
 You reach it from **Home** in the side menu, or by choosing your organisation's logo in the top bar, or the name **Kainow** at the top of the side menu. Kainow also shows Home when you open an address you are not allowed to see, with the message "You can't open that page. Ask the project's Project Manager if you need it."
 
-![Home: the greeting, the number boxes, the charts, then the lists](images/home.png)
+![Home: the greeting, the number boxes, the chart boxes shown as tables, then the lists](images/home.png)
 
 ## What you see
 
@@ -175,7 +175,7 @@ When you have none: "You have no current projects."
 
 The full queue. Open it from **All … ›** on the Needs you list, or from a box such as **Questions for me**, which opens it showing that kind only.
 
-It has two views, chosen with **View**: **Board** (the default) or **By project**. Kainow remembers your choice.
+It has three views, chosen with **View**: **Table** (the default), **Board** or **By project**. Kainow remembers your choice.
 
 On the **Board**, there is one column for each kind of urgency that has something in it, in this order:
 

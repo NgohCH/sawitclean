@@ -13,7 +13,7 @@ Both are in the side menu under **Work**.
 
 ## My tasks
 
-![My tasks as a board: columns by status, with tasks grouped under their project](images/my-tasks.png)
+![My tasks as a table: every task in due-date order, with its project and status](images/my-tasks.png)
 
 "Your tasks in every project, overdue first."
 
@@ -21,7 +21,7 @@ Both are in the side menu under **Work**.
 
 | Control | Choices |
 | --- | --- |
-| **View** | **Board** (the default): columns **Not started**, **In progress**, **Blocked** and **Completed**, with tasks grouped under their project's name. **By project**: one box per project. **Due date**: one table of every task in due-date order. |
+| **View** | **Table, by due date** (the default): one table of every task in due-date order. **Board**: columns **Not started**, **In progress**, **Blocked** and **Completed**, with tasks grouped under their project's name. **By project**: one box per project. |
 | **Status** | **All statuses**, or one status. |
 | **Project** | **All projects**, or one project. |
 

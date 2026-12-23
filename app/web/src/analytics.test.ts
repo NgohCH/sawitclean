@@ -8,6 +8,7 @@ import {
   chartTableEquivalent,
   defaultViewConfig,
   definitionParts,
+  drillScroll,
   drillValueText,
   filtersToQuery,
   moveItem,
@@ -169,4 +170,10 @@ test('drill values, definition code spans and layout moves', () => {
   assert.deepEqual(d.panels.order, ['progress', 'problems', 'system', 'trends', 'resources', 'aiUsage', 'operations']);
   assert.deepEqual(d.filters, DEFAULT_FILTERS);
   assert.equal(d.charts['progress.onTime'], 'chart');
+});
+
+test('a breakdown opened low on the screen is scrolled into view, and never past the figure that was pressed', () => {
+  assert.equal(drillScroll({ figureTop: 200, boxBottom: 500, screen: 900 }), 0, 'already in view');
+  assert.equal(drillScroll({ figureTop: 850, boxBottom: 1050, screen: 900 }), 166);
+  assert.equal(drillScroll({ figureTop: 850, boxBottom: 3000, screen: 900 }), 834, 'a long one starts at its top');
 });

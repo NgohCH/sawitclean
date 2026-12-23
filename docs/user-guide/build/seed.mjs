@@ -147,10 +147,12 @@ async function main() {
   await db.query(`insert into risks (id, project_id, description, severity, responsible_id, review_on, status, origin_proposal_id, authorised_by, authorised_at) values ($1, $2, 'The shelving supplier may deliver up to four weeks late', 'high', $3, ${today} + 7, 'mitigating', $4, $5, now() - interval '20 days')`, [randomUUID(), project.id, ids.pm, await origin('risk', 'The shelving supplier may deliver up to four weeks late'), ids.owner]);
 
   // --- Kick-off minutes, and the AI run on them (written as Kainow writes a finished run) ---
+  // Twelve days from now, so that the date is always ahead of the meeting's: "4 January".
+  const quotesDue = new Date(Date.now() + 8 * 3600e3 + 12 * 86400e3).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const text = [
     'Kick-off meeting for the library refurbishment.',
     'Present: Priya, Omar, Sam, Mei and Tom.',
-    'Mei will get three quotes for the new carpet by 12 December.',
+    `Mei will get three quotes for the new carpet by ${quotesDue}.`,
     'We agreed to keep the side entrance open during the works.',
     'Tom will put up signs at the side entrance before the works start.',
     'Question: can the study rooms stay bookable while the painters are in?',
@@ -159,12 +161,12 @@ async function main() {
   ].join('\n');
   const note = await priya.api('POST', `/projects/${project.id}/notes`, { title: 'Kick-off meeting minutes', text });
   const versionId = note.version.id;
-  // The meeting date lets Kainow turn "by 12 December" into a due date (the reviewer gives it, as on screen).
+  // The meeting date lets Kainow turn "by 4 January" into a due date (the reviewer gives it, as on screen).
   const meetingDate = new Date(Date.now() + 8 * 3600e3 - 6 * 86400e3).toISOString().slice(0, 10);
   await priya.api('POST', `/notes/${note.source?.id ?? note.id}/versions/1/meeting-date`, { meetingDate });
   const runId = randomUUID();
   const items = [
-    ['action', 'Get three quotes for the new carpet', 'Mei', '12 December', 'Mei will get three quotes for the new carpet by 12 December.'],
+    ['action', 'Get three quotes for the new carpet', 'Mei', quotesDue, `Mei will get three quotes for the new carpet by ${quotesDue}.`],
     ['decision', 'Keep the side entrance open during the works', null, null, 'We agreed to keep the side entrance open during the works.'],
     ['action', 'Put up signs at the side entrance', 'Tom', null, 'Tom will put up signs at the side entrance before the works start.'],
     ['question', 'Can the study rooms stay bookable while the painters are in?', null, null, 'Question: can the study rooms stay bookable while the painters are in?'],

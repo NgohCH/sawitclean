@@ -6,7 +6,7 @@
 
 Most of Kainow's rules come from the organisation: the calendar, reminder timings, file formats, currencies. The project's **Settings** tab shows the values in force for this project, where each comes from, and who may change it. Where the Administrator allows, a project can set some of them for itself.
 
-![The Settings tab: the At a glance table, then the boxes Calendar, reminders and the action-item email, Holidays, Stages, Automatic analysis, Outputs and Finance](images/project-settings.png)
+![The Settings tab: the At a glance table, with each setting, the value in force, where it comes from and who may change it](images/project-settings.png)
 
 ## The layout
 
