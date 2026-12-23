@@ -19,7 +19,7 @@ Docker Desktop stays possible for a trial, with its licence condition (below). M
 
 **Recommended VM size: 2 virtual CPUs and 4 GB of memory**, for an organisation of up to about 200 people. In the load test (`docs/performance/2026-12-review.md`) the whole stack used about 500 MB and under a tenth of one CPU at the expected pace, and about 600 MB at six times that pace, so 4 GB leaves room for the update build, a backup or restore drill, and the operating system. The database memory settings in `compose.yaml` are sized for it ("Database memory"). A larger organisation, or one that wants more headroom, can use 4 virtual CPUs and 8 GB and raise those settings. A 2 GB VM may also do for up to 200 people, but that has not yet been confirmed on a real VM. Keep the database disk well above the safe floor (see "Disk space and protective read-only mode"), and give the backups a second disk or a network share.
 
-**Status (13 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS, since 13 December 2026 (it named 24.04 before); Docker publishes its packages for 26.04, and WSL installs it as `Ubuntu-26.04`. The commands below follow Docker's and Microsoft's published steps for these versions. They have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that and correct this section where needed.
+**Status (23 December 2026):** the guide names Ubuntu 26.04 LTS, the newest LTS; Docker publishes its packages for it, and WSL installs it as `Ubuntu-26.04`. The Linux steps were run on a clean Hyper-V VM on 22 December 2026 with `v0.1.0-rc.1`, up to a working installation with backups and the updater, and corrected where they were wrong or unclear (`docs/release/install-checks.md`). The Windows VM steps follow Microsoft's published steps and have not yet been run end to end on a clean VM; the release checks for v0.1.0 do that.
 
 ### Making the Linux VM on Hyper-V (a Windows host)
 
@@ -54,7 +54,16 @@ Skip this if you already have an Ubuntu 26.04 VM. On a Windows 11 Pro or Windows
 
 4. **Connect over SSH.** Sign in at the VM's window and run `ip -4 addr show eth0` to see its address. Then, from PowerShell on the host: `ssh <user>@<address>`. On the Default Switch the address can change when the host restarts; check it again if SSH stops connecting.
 
-5. **Prepare the backup disk**, inside the VM. Check that the 100 GB disk is `sdb` and has no partitions with `lsblk`, then:
+5. **Give Ubuntu the whole system disk.** Ubuntu's installer sets up the disk with LVM and by default uses only about half of it, so an 80 GB disk shows about 38 GB. Inside the VM, `df -h /` shows the size in use, and `sudo vgs` shows the unused part under `VFree`. If `VFree` is more than a few GB, add it; this is safe while the VM runs:
+
+   ```
+   sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
+   df -h /
+   ```
+
+   `/dev/ubuntu-vg/ubuntu-lv` is the installer's own name; if yours differs, `sudo lvs` lists it. If `vgs` prints nothing, the disk was set up without LVM and there is nothing to do.
+
+6. **Prepare the backup disk**, inside the VM. Check that the 100 GB disk is `sdb` and has no partitions with `lsblk`, then:
 
    ```
    sudo mkfs.ext4 -L kainow-backups /dev/sdb
@@ -65,11 +74,25 @@ Skip this if you already have an Ubuntu 26.04 VM. On a Windows 11 Pro or Windows
 
    `nofail` lets the VM start even if that disk is missing. "Backups" below uses this folder.
 
-6. **Set the time zone** to where the organisation works, so the backup and update times in the crontab are local times, for example `sudo timedatectl set-timezone Asia/Kuala_Lumpur`.
+7. **Set the time zone** to where the organisation works, so the backup and update times in the crontab are local times, for example `sudo timedatectl set-timezone Asia/Kuala_Lumpur`.
 
 Then continue with "Linux VM (Ubuntu 26.04 LTS)" below. Once Docker works, a Hyper-V checkpoint of the clean VM (with Kainow not yet installed) is a quick way back if an install goes wrong: `Checkpoint-VM -Name kainow -SnapshotName 'Ubuntu 26.04 + Docker ready'`.
 
 ### Linux VM (Ubuntu 26.04 LTS)
+
+**First, two checks.** They take a minute and prevent the errors that are hardest to read later.
+
+- **The VM reaches the internet over IPv4.** This must print a line that starts with `HTTP/` and has `200` in it:
+
+  ```
+  curl -4 -sSI --max-time 15 https://download.docker.com/linux/ubuntu/gpg | head -n 1
+  ```
+
+  If it times out, fix that first: nothing below works without it, although SSH from the host does. On a Hyper-V Default Switch the fault is usually on the Windows host, not in the VM: restart the Windows computer, start the VM and check again (its address may have changed).
+
+- **The clock is right.** `timedatectl` must show `System clock synchronized: yes` and the right local time. Just after the first start it can say `no` for a few minutes. If it stays `no`, run `sudo timedatectl set-ntp true`, and check that the network lets the VM reach a time server. Sign-in codes, reminders, backups and updates all follow this clock.
+
+**Before you paste a block of `sudo` lines**, run `sudo true` on its own and type your password. Otherwise the password question can swallow the next line you pasted, and that line never runs.
 
 1. **Docker Engine and the Compose plugin**, from Docker's own package repository (Ubuntu's `docker.io` package has no Compose plugin of the right version). On a VM where Docker was installed some other way, remove it first: `for pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do sudo apt-get remove -y $pkg; done`. Then:
 
@@ -81,11 +104,17 @@ Then continue with "Linux VM (Ubuntu 26.04 LTS)" below. Once Docker works, a Hyp
    sudo chmod a+r /etc/apt/keyrings/docker.asc
    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
    sudo apt-get update
+   apt-cache policy docker-ce | head -n 3
+   ```
+
+   The last line must show a version after `Candidate:`. If it says `(none)` or prints nothing, Ubuntu could not read Docker's repository: look for `Err:` or a timeout in the `apt-get update` output above it, fix that, and run `sudo apt-get update` again. Then install:
+
+   ```
    sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
    sudo systemctl enable --now docker cron
    ```
 
-   **If `apt-get` times out** on a country mirror (an address such as `xx.archive.ubuntu.com`), switch to the main Ubuntu archive and run the lines again from the first `sudo apt-get update`:
+   **If `apt-get` times out** on a country mirror (an address such as `xx.archive.ubuntu.com`), switch to the main Ubuntu archive with this line, then run the lines above again from the first `sudo apt-get update`:
 
    ```
    sudo sed -i 's|http://[a-z][a-z]\.archive\.ubuntu\.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources
@@ -150,7 +179,7 @@ WSL 2 is itself a small virtual machine, so a Windows **VM** must be allowed to 
 
    Save, then in PowerShell run `wsl --shutdown`, and open Ubuntu again with `wsl -d Ubuntu-26.04`. In Ubuntu, `systemctl is-system-running` must print `running` or `degraded` (not `offline`).
 
-4. **Docker Engine inside Ubuntu, the Kainow folder and the log file**: in the Ubuntu shell, do steps 1 to 3 of "Linux VM" above, exactly as written. To sign out and back in after step 2, type `exit`, run `wsl --terminate Ubuntu-26.04` in PowerShell, and open Ubuntu again.
+4. **Docker Engine inside Ubuntu, the Kainow folder and the log file**: in the Ubuntu shell, do the internet check and steps 1 to 3 of "Linux VM" above, exactly as written. Skip the clock check there: Ubuntu in WSL takes its time from Windows, so check that the Windows clock is right and set to synchronise. To sign out and back in after step 2, type `exit`, run `wsl --terminate Ubuntu-26.04` in PowerShell, and open Ubuntu again.
 
    **Keep Kainow inside Ubuntu's own file system** (`/opt/kainow`), never under `/mnt/c`: Windows drives seen from Ubuntu are slow for the database build, and their file owners are not what the updater checks.
 
@@ -188,7 +217,7 @@ Docker Desktop on Windows (with its WSL 2 engine) or on a Mac runs Kainow too, a
 
 ### Creating the key files without Node.js
 
-Two steps later in this guide create a key file with `npm` in the `app` folder: the backup key ("Backups", step 2) and the protected key ("Protected key", step 1). On a VM without Node.js, run the same commands in Kainow's own image instead, after the first `docker compose up -d --build`, in the Kainow folder. The `secrets` folder must belong to uid 1000, the user inside the containers:
+Two steps later in this guide create a key file: the backup key ("Backups", step 2) and the protected key ("Protected key", step 1). A server needs no Node.js for them: the commands run in Kainow's own image. Once Kainow has started for the first time ("Install", step 2), in the Kainow folder, this makes both:
 
 ```
 mkdir -p secrets && sudo chown 1000:1000 secrets
@@ -196,7 +225,7 @@ docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/ops/b
 docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/quarantine/protected-key-cli.js --create /out/kainow-protected.key
 ```
 
-(The `migrate` service is used only for its image; the command runs instead of the migration.) Each prints only the path inside the container (`/out/...`, which is `secrets/...` in the Kainow folder) and a short key id, never the key, and refuses to overwrite a file. Keep the recovery copies as those sections say.
+The `secrets` folder must belong to uid 1000, the user inside the containers. (The `migrate` service is used only for its image; the command runs instead of the migration.) Each prints only the path inside the container (`/out/...`, which is `secrets/...` in the Kainow folder) and a short key id, never the key, and refuses to overwrite a file. Keep the recovery copies as those sections say.
 
 ## What you need
 
@@ -288,7 +317,7 @@ Then continue with step 1 below. **An installation made before the first release
 
    If you will use the proxy profile ("HTTPS with the proxy profile"), run it as `COMPOSE_PROFILES=proxy sh scripts/use-release-images.sh vX.Y.Z` so that it gets the proxy's image too. On a Windows VM it runs in the Ubuntu shell, like every command here. The database migrates itself at every start.
 
-3. **Invite the first Enterprise Administrator.** This emails a one-time setup link (with `LOG_SIGN_IN_CODES=true` it is written to `docker compose logs api`). It works only while the installation has no Administrator, and closes for good once that person signs in. Running it again before then replaces the earlier link.
+3. **Invite the first Enterprise Administrator.** This emails a one-time setup link. With `LOG_SIGN_IN_CODES=true` nothing is emailed: the command itself prints the link, on the line that starts with `[setup invitation, development only]`, just above `Setup invitation sent to …`. It is not in `docker compose logs`; if you lost it, run the command again. It works only while the installation has no Administrator, and closes for good once that person signs in. Running it again before then replaces the earlier link.
 
    ```
    docker compose run --rm api node dist/users/setup-invite-cli.js you@example.org "Your Name"
@@ -302,7 +331,17 @@ Then continue with step 1 below. **An installation made before the first release
    docker compose run --rm api node dist/spend/apply-mvp-settings-cli.js
    ```
 
-5. **Open the setup link** (or `http://localhost:3000`) and sign in with the email you used. If you set `LOG_SIGN_IN_CODES=true`, read the code with:
+5. **Open the setup link** (or `http://localhost:3000`) and sign in with the email you used.
+
+   **On a server without a screen**, `localhost` in your browser is your own computer, not the server. Until Kainow has an HTTPS address, open an SSH tunnel from your computer, in a new terminal window (on Windows, PowerShell), and leave that window open while you use Kainow:
+
+   ```
+   ssh -L 3000:localhost:3000 <user>@<address>
+   ```
+
+   Then open the link in your computer's browser. If port 3000 is already in use on your computer, choose another one for both ends, because the links Kainow makes contain it: set, for example, `KAINOW_PORT=3005` in `.env`, run `docker compose up -d`, use `ssh -L 3005:localhost:3005 <user>@<address>`, and run step 3 again for a link with the new port.
+
+   If you set `LOG_SIGN_IN_CODES=true`, read the code with:
 
    ```
    docker compose logs api --tail 20
@@ -319,7 +358,7 @@ Then continue with step 1 below. **An installation made before the first release
 
 7. **Create the first project:**
    - On the **Projects** page (in the side menu), choose **New project**, and choose its **Type of project** (the stages it starts with). It starts as a Draft.
-   - On the project's **People** tab, invite a Project Manager and an Owner or Sponsor. The Project Manager then invites the Members. Each invitation is emailed (or, with `LOG_SIGN_IN_CODES=true`, written to `docker compose logs api`) as a link that expires after seven days.
+   - On the project's **People** tab, invite a Project Manager and an Owner or Sponsor. The Project Manager then invites the Members. Each invitation is emailed as a link that expires after seven days. With `LOG_SIGN_IN_CODES=true` it is written to the worker's log instead: `docker compose logs worker --tail 40` (sign-in codes are in the `api` log).
 
    Invitation links use `APP_URL` from `.env`, which defaults to `http://localhost:3000`. If other people reach this computer by another address, set `APP_URL` to it and run `docker compose up -d`.
 
@@ -338,14 +377,14 @@ Keep only the parts you need: a mount whose key file does not exist yet makes Do
 ## Check that it works
 
 1. Sign in as the administrator. Until AI is set up (see "Set up AI" below) the top bar (the person menu on a narrow screen) says that AI spending is not set up; after the organisation limits are saved it shows the month's spending against them.
-2. Add a department and your domain, create a project, and invite a Project Manager, an Owner and a Member (three addresses at your domain). Open each link from the log, sign in with the code for that address, and accept.
+2. Add a department and your domain, create a project, and invite a Project Manager, an Owner and a Member (three addresses at your domain). Open each link (in a trial, from `docker compose logs worker`), sign in with the code for that address (`docker compose logs api`), and accept.
 3. As the Project Manager: **Move to Planned**, then **Make Active**. Until everyone has accepted, Kainow says which role is still needed.
 4. As the Project Manager, on the **Notes** tab, add notes: paste any meeting notes, or upload one of `tests/extraction/inputs/synthetic/*.md`.
 5. Choose "Find decisions and actions". The run should go from waiting to ready in under a minute.
 6. Sign in as the Owner, choose Review, **Authorise** one proposal (for an action: pick the accountable person and the due date) and reject another. The highlighted passage should change colour, and the authorised item is linked to its record: a task to its own page, anything else to its row on the project's **Work** tab. The spend figure should rise by a few sen. (The Project Manager and Members can read the proposals but cannot authorise them.)
 7. If a request ends "AI is not set up for this project" or says there is no eligible connection, finish "Set up AI" below: an approved model, the organisation limits, and in the project a connection with its key and limits. If a connection says "Waiting for the protected key", create and mount the protected key (see "Protected key") and restart `api` and `worker`.
 
-8. Optional, as the Administrator: under **Settings** › **Administrators**, disable the Member's account. The project now says "A member is On Hold — investigation needed" and the Project Manager gets an email (or a line in `docker compose logs api`). Enable the account again, then as the Project Manager or Owner record a finding on the People tab and choose **Restore**.
+8. Optional, as the Administrator: under **Settings** › **Administrators**, disable the Member's account. The project now says "A member is On Hold — investigation needed" and the Project Manager gets an email (in a trial, a line in `docker compose logs worker`). Enable the account again, then as the Project Manager or Owner record a finding on the People tab and choose **Restore**.
 
 9. Optional, as the Administrator: under **Settings** › **Approvals** you can raise the number of Owners or Sponsors who must approve a change from 1 to 2 or 3, and choose whether projects may set their own number. Nothing new needs installing for changes, closing or the deadline review; the update applies its two new migrations (0017, 0018) when you run `docker compose up -d --build`.
 
@@ -464,7 +503,7 @@ You need a Cloudflare account with your domain (here `example.org`) on Cloudflar
 
 Kainow takes its own backups: a complete copy of the database, encrypted with a backup key, written to a folder you choose that is apart from the running installation. Each run is recorded in Kainow, and a missing or failed backup is never shown as healthy. The server's scheduler (cron) starts the backups; Kainow has no button for them. The commands run in one-shot containers of the `ops` service in `compose.yaml`, which `docker compose up` never starts.
 
-**Real installations run on a Linux server.** The steps below are written for Linux with the Compose plugin. A Windows test computer is covered at the end of this section. **Status: written on 21 November 2026 against the code and its automated tests. These steps have not yet been run end to end on a Linux server, and the low-space protection has not yet been verified on one (see "Disk space and protective read-only mode").**
+**Real installations run on a Linux server.** The steps below are written for Linux with the Compose plugin. A Windows test computer is covered at the end of this section. **Status: steps 1 to 6 were run on a Linux VM on 22 December 2026 with `v0.1.0-rc.1`, on a small database (`docs/release/install-checks.md`). The low-space protection has not yet been verified on a Linux server (see "Disk space and protective read-only mode").**
 
 ### 1. Choose the backup folder
 
@@ -482,14 +521,16 @@ If `KAINOW_BACKUP_DIR` is not set, or the folder does not exist, only the `ops` 
 
 ### 2. Create the backup key and keep its recovery copy
 
-The backup key is a 32-byte file kept outside the database, the backups and the protected key. From the `app` folder (after `npm run build`), create it next to `compose.yaml`:
+The backup key is a 32-byte file kept outside the database, the backups and the protected key. In the Kainow folder, with Kainow installed (skip this if you made both keys with "Creating the key files without Node.js"):
 
 ```
-mkdir -p ../secrets
-npm run backup-key -- --create ../secrets/kainow-backup.key
+mkdir -p secrets && sudo chown 1000:1000 secrets
+docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/ops/backup-key-cli.js --create /out/kainow-backup.key
 ```
 
-It refuses to overwrite an existing file and prints only the path and a short key id, never the key. If you created it as a user other than uid 1000, make it readable by the container: `sudo chown 1000 ../secrets/kainow-backup.key`.
+It refuses to overwrite an existing file and prints only the path inside the container (`/out/…`, which is `secrets/…` in the Kainow folder) and a short key id, never the key.
+
+(On a development computer with Node.js you can instead run `npm run backup-key -- --create ../secrets/kainow-backup.key` in the `app` folder, after `npm run build`. If you are not uid 1000 there, make the file readable by the container: `sudo chown 1000 ../secrets/kainow-backup.key`.)
 
 Then mount it into `ops` through `compose.override.yaml` (see "Local changes: `compose.override.yaml`"; never edit `compose.yaml`): keep the backup-key line under `ops` in `volumes`, `./secrets/kainow-backup.key:/run/secrets/kainow-backup.key:ro`, as `compose.override.example.yaml` has it. The key is mounted into `ops` only, never into `api` or `worker`. If the protected key is in use (the protected source area, AI keys or quarantined originals), keep **both** protected-key lines under `ops` as well: in `environment`, `KAINOW_PROTECTED_KEY_FILE: /run/secrets/kainow-protected.key`, and in `volumes`, `./secrets/kainow-protected.key:/run/secrets/kainow-protected.key:ro`. With only the mount, `ops` does not know where the key is: the drill reports sealed values as Not tested and `restore` thinks the key is missing.
 
@@ -952,7 +993,14 @@ A request must fit every limit that applies (organisation and project, monthly, 
 
 When someone reports a pasted password or key, Kainow removes it from every copy in Kainow and keeps the originals encrypted, apart from the database. The encryption key is a 32-byte file that you create once and keep outside the database and its backups.
 
-1. Create it (on Mac or Linux, or inside the app folder): `npm run protected-key -- --create ./secrets/kainow-protected.key`. It refuses to overwrite an existing file and prints only the file path and a short key id, never the key.
+1. Create it, in the Kainow folder, with Kainow installed (skip this if you made both keys with "Creating the key files without Node.js"):
+
+   ```
+   mkdir -p secrets && sudo chown 1000:1000 secrets
+   docker compose run --rm --no-deps -v "$PWD/secrets:/out" migrate node dist/quarantine/protected-key-cli.js --create /out/kainow-protected.key
+   ```
+
+   It refuses to overwrite an existing file and prints only the path inside the container (`/out/…`, which is `secrets/…` in the Kainow folder) and a short key id, never the key. (On a development computer with Node.js, `npm run protected-key -- --create ../secrets/kainow-protected.key` in the `app` folder does the same, after `npm run build`.)
 2. Mount it read-only for `api`, `worker` and `ops` and set `KAINOW_PROTECTED_KEY_FILE` to its path inside the container, in `compose.override.yaml` (never in `compose.yaml`): `compose.override.example.yaml` has both lines for each of the three services (see "Local changes"). Then run `docker compose up -d` again.
 3. **Keep a recovery copy apart from the database backups** (for example on a locked USB drive or in your password manager's secure files). A backup of the database alone cannot give the originals back, and the key alone gives nothing; losing the key means quarantined originals can never be restored. Never email the key or put it in the repository.
 

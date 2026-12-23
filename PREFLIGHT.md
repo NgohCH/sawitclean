@@ -18,7 +18,8 @@ There are four stages:
 - [ ] A Linux VM (Ubuntu Server 26.04 LTS) or a Windows VM with WSL 2 and Docker Engine inside Ubuntu, prepared as in "Where to install".
 - [ ] At least 2 virtual CPUs and 4 GB of memory ("Where to install", "Recommended VM size").
 - [ ] A **second disk or a network share for backups**, not on the database's disk ("Backups", step 1).
-- [ ] The server's clock is right and keeps time (NTP). Reminders, backups and updates follow it.
+- [ ] The server's clock is right and keeps time (NTP): `timedatectl` says `System clock synchronized: yes`. Reminders, backups and updates follow it ("Linux VM", the first two checks).
+- [ ] The server reaches the internet, and Ubuntu uses the whole system disk ("Linux VM", the first two checks; "Making the Linux VM on Hyper-V", step 5).
 - [ ] Docker Engine with the Compose plugin, version 24 or later ("What you need").
 
 **The address and the network**

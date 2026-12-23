@@ -11,6 +11,7 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+- **Install guide corrected from the first clean install on a Linux VM.** INSTALL.md now checks the VM's internet access and clock before Docker, gives Ubuntu the whole system disk, says how to open Kainow on a server without a screen, creates both key files without Node.js, and names the right place for the setup link (printed by the invite command) and for project invitation links (the worker's log). `.env.example` has a line for `KAINOW_BACKUP_DIR` and shows the current database memory defaults. No change to an installation that already runs.
 - **A new look on every page (D191).** A warm off-white page with white, rounded cards, pill-shaped buttons and one typeface, the same in every colour scheme and in Dark. Text is smaller throughout: body text is 12 px instead of 16 px, and nothing is under 9 px. The gap between summary boxes is doubled (24 px instead of 12 px).
 - **Crimson is the default colour scheme (D191).** Everyone who has not chosen a scheme sees Crimson instead of Red, unless the organisation has set its own colour. A scheme somebody chose is kept.
 - **Two columns where one wasted space (D191).** On a wide screen Operations, the settings pages, the Go-live checklist, the Setup guide and My profile show their boxes two to a row. Tables keep the full width, in boxes of their own on Operations: Backup runs, Update history and Restore drill records.
