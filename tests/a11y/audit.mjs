@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pg = createRequire(join(here, '..', '..', 'app', 'package.json'))('pg');
 import { randomUUID } from 'node:crypto';
-import { contractUploadWalk, ganttWalk, homeDashboardWalk, outsideWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
+import { contractUploadWalk, ganttWalk, homeDashboardWalk, outsideWalk, sampleWalk, subProjectsWalk, walkthrough } from './walkthrough.mjs';
 
 const base = process.env.KAINOW_URL ?? 'http://localhost:3066';
 const EMAIL = process.env.KAINOW_EMAIL ?? 'a11y@example.org';
@@ -289,8 +289,9 @@ async function ownWindow(theirCookie, width) {
   const [wide, narrow] = [await ownWindow(cookie, 1200), await ownWindow(cookie, 375)];
   // KAINOW_SUB_PROJECTS_ONLY=1: only the sub-projects walk; KAINOW_GANTT_ONLY=1: only the Gantt walk; KAINOW_HOME_ONLY=1: only
   // the Home dashboard walk; KAINOW_OUTSIDE_ONLY=1: only the external-partners walk;
-  // KAINOW_CONTRACTS_ONLY=1: only the contract upload walk (quick checks while working on their screens).
-  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : process.env.KAINOW_CONTRACTS_ONLY ? 'contracts' : null;
+  // KAINOW_CONTRACTS_ONLY=1: only the contract upload walk; KAINOW_SAMPLE_ONLY=1: only the sample project's (quick checks
+  // while working on their screens).
+  const only = process.env.KAINOW_SUB_PROJECTS_ONLY ? 'sub-projects' : process.env.KAINOW_GANTT_ONLY ? 'gantt' : process.env.KAINOW_HOME_ONLY ? 'home' : process.env.KAINOW_OUTSIDE_ONLY ? 'outside' : process.env.KAINOW_CONTRACTS_ONLY ? 'contracts' : process.env.KAINOW_SAMPLE_ONLY ? 'sample' : null;
   if (!only) await walkthrough({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal, user, memberId, department });
   // Sub-project 11a.3 (D144): a parent, its sub-projects, shared items and announcements, while one approval is enough.
   if (!only || only === 'sub-projects') await subProjectsWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
@@ -301,6 +302,8 @@ async function ownWindow(theirCookie, width) {
   if (!only || only === 'home') await homeDashboardWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, user, department });
   // Uploading contracts, and the Review date (D185, D186). It turns the contract register On.
   if (!only || only === 'contracts') await contractUploadWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, signInAs, expectRefusal });
+  // The sample project (D193): its tabs as each of its people, and its tour.
+  if (!only || only === 'sample') await sampleWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page });
   // External partners and sign-in with Microsoft or Google (D147 to D151), through the fake OpenID provider. From here on the
   // sign-in page offers Microsoft and Google first.
   if (!only || only === 'outside') await outsideWalk({ base, db, api, must, check, wide: wide.page, narrow: narrow.page, newWindow, user, memberId, readLog });
@@ -308,7 +311,7 @@ async function ownWindow(theirCookie, width) {
   await narrow.close();
 }
 // KAINOW_WALK_ONLY=1: stop after the walks (a quick check while working on their screens; the full run is the one that counts).
-if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY || process.env.KAINOW_CONTRACTS_ONLY) {
+if (process.env.KAINOW_WALK_ONLY || process.env.KAINOW_SUB_PROJECTS_ONLY || process.env.KAINOW_GANTT_ONLY || process.env.KAINOW_HOME_ONLY || process.env.KAINOW_OUTSIDE_ONLY || process.env.KAINOW_CONTRACTS_ONLY || process.env.KAINOW_SAMPLE_ONLY) {
   await db.end();
   await browser.close();
   report();
@@ -466,6 +469,7 @@ const SETTING_PAGES = [
   ['reminders and email', '#/notifications-settings'],
   ['access and records', '#/access-settings'],
   ['sign-in (Microsoft, Google, everyday emailed codes)', '#/settings/sign-in'],
+  ['sample project switch', '#/settings/sample-project'],
   ['resources and finance', '#/resources-admin'],
   ['report types', '#/report-types'],
   ['stage templates', '#/stage-templates'],
@@ -484,7 +488,7 @@ const goFresh = async (page, hash) => {
 };
 
 // --- Sub-project 11a.2 (D142, D143): the boards, the side panel and the calmer look ----------------------------------------
-const prefsWith = (extra) => api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, ...extra });
+const prefsWith = (extra) => api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, ...extra });
 const workHash = `#/projects/${recordsId}/work`;
 async function recordEdges(name, page) {
   const seen = await page.evaluate(() => {
@@ -677,7 +681,7 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   const [n, ...val] = cookie.split('=');
   await page.setCookie({ name: n, value: val.join('='), domain: 'localhost', path: '/' });
   const screens = [
-    ['home, Red scheme (side menu collapsed below 900 px)', '#/'],
+    ['home, Crimson scheme (side menu collapsed below 900 px)', '#/'],
     ['my tasks', '#/my-tasks'],
     ['reviews', '#/reviews'],
     ['projects', '#/projects'],
@@ -705,7 +709,7 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     ['project history tab', `#/projects/${closeB}/history`],
   ];
   // The timeline screen below is the Bars view (D132); since D145 a person's Timeline opens on the Gantt unless they chose Bars.
-  must('bars view', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'bars' } }));
+  must('bars view', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, views: { timeline: 'bars' } }));
   for (const [label, hash] of screens) {
     await goFresh(page, hash);
     if (label.includes('with a Change history')) await mustSeeChangeHistory(page);
@@ -722,13 +726,13 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     await wait(200);
     await check(`${theme}: side menu opened`, page);
   }
-  // Home in the Teal scheme and in the Dark theme (Red), then back to the default.
-  for (const [label, prefs] of [['home, Teal scheme', { theme: 'light', accent: 'teal', accentChosen: true }], ['home, Dark theme', { theme: 'dark', accent: 'red', accentChosen: true }]]) {
+  // Home in the Teal scheme and in the Dark theme (Crimson), then back to the default.
+  for (const [label, prefs] of [['home, Teal scheme', { theme: 'light', accent: 'teal', accentChosen: true }], ['home, Dark theme', { theme: 'dark', accent: 'crimson', accentChosen: true }]]) {
     must(label, await api('PUT', '/me/preferences', prefs));
     await goFresh(page, '#/');
     await check(`${theme}: ${label}`, page);
   }
-  must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+  must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false }));
   await boardsAndLook(page, theme, width);
   // The review's correction panel open (on the proposal that has not been corrected yet).
   await goFresh(page, `#/runs/${runId}`);
@@ -748,6 +752,16 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   await wait(300);
   if (!(await page.$('#colour-problem'))) throw new Error('the refused colour shows no problem');
   await check(`${theme}: organisation colour form with a refused colour`, page);
+  // A value pressed on a settings page turns into its entry, with the values it affects, and the focus goes to it (D192).
+  await goFresh(page, '#/access-settings');
+  await page.click('main button[data-opener="rules/grantMaxDays"]');
+  await wait(300);
+  const entry = await page.evaluate(() => ({
+    fields: [...document.querySelectorAll('.setting-entry [data-setting]')].map((e) => e.dataset.setting).join(),
+    focus: document.activeElement?.closest('[data-setting]')?.dataset.setting,
+  }));
+  if (entry.fields !== 'grantDefaultDays,grantMaxDays' || entry.focus !== 'grantMaxDays') throw new Error(`the grant lengths do not open together: ${JSON.stringify(entry)}`);
+  await check(`${theme}: a pressed setting open with the one it affects`, page);
   // Before any AI limit is saved, only the spending box may save the first ones: the others say so.
   await goFresh(page, '#/ai');
   await page.click('main button[data-opener="places"]');

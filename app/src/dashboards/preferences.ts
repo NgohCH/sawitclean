@@ -72,7 +72,7 @@ export type Prefs = {
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'light',
-  accent: 'red',
+  accent: 'crimson',
   tabStyle: 'boxes',
   menu: 'light',
   density: 'comfortable',

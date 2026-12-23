@@ -335,7 +335,7 @@ export function DraftDetail({ projectId, draftId }: { projectId: string; draftId
           ) : diff.every((l) => l.op === 'same') ? (
             <p className="meta">These two versions are the same.</p>
           ) : (
-            <pre className="diff" role="group" aria-label={`Changes from version ${compareA} to version ${compareB}`}>
+            <pre className="diff" tabIndex={0} role="group" aria-label={`Changes from version ${compareA} to version ${compareB}`}>
               {diff.map((l, i) => (
                 <span key={i} className={`diff-${l.op}`}>
                   <span className="visually-hidden">{diffWord(l.op)}: </span>

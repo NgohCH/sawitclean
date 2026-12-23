@@ -13,7 +13,7 @@ import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
-import { AdminsCurrent, AdminsForm, CheckConnection, ConnectionForm, FormatsCurrent, FormatsForm, SecretForm, useStorageAdmins } from './StorageConnection.tsx';
+import { AdminsCurrent, AdminsForm, CheckConnection, ConnectionForm, formatRows, FormatsForm, SecretForm, useStorageAdmins } from './StorageConnection.tsx';
 import { type CheckResult, type Destination, Messages, ReasonAction, type SettingsView, type Summary, errText } from './storageUi.tsx';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -375,25 +375,19 @@ export function StorageSettings() {
           {
             key: 'connection',
             title: 'Connection to Microsoft',
-            current: (
-              <dl className="facts">
-                <div><dt>Tenant ID</dt><dd>{view.settings.tenantId ?? 'Not set'}</dd></div>
-                <div><dt>Application (client) ID</dt><dd>{view.settings.clientId ?? 'Not set'}</dd></div>
-                <div><dt>Directory lookup</dt><dd>{onOff(view.settings.directoryLookup)}</dd></div>
-                <div><dt>Scheduled checks</dt><dd>{onOff(view.settings.scheduledChecks)}</dd></div>
-              </dl>
-            ),
+            rows: [
+              { key: 'tenantId', group: 'application', label: 'Tenant ID', value: view.settings.tenantId ?? 'Not set' },
+              { key: 'clientId', group: 'application', label: 'Application (client) ID', value: view.settings.clientId ?? 'Not set' },
+              { key: 'lookup', label: 'Directory lookup', value: onOff(view.settings.directoryLookup) },
+              { key: 'scheduled', label: 'Scheduled checks', value: onOff(view.settings.scheduledChecks) },
+            ],
             form: (close) => <ConnectionForm view={view} reload={reload} setNotice={setNotice} close={close} />,
           },
           {
             key: 'secret',
             title: 'Client secret',
-            current: (
-              <>
-                <p role="status">{SECRET_STATE_LABEL[view.secret]}</p>
-                {!view.protectedKeyLoaded && <Notice tone="warning" live={false}>Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>}
-              </>
-            ),
+            rows: [{ key: 'secret', label: 'Client secret', value: SECRET_STATE_LABEL[view.secret] }],
+            current: view.protectedKeyLoaded ? undefined : <Notice tone="warning" live={false}>Storage credentials cannot be saved until the protected key is installed. See INSTALL.md.</Notice>,
             form: (close) => <SecretForm view={view} reload={reload} setNotice={setNotice} close={close} />,
           },
           {
@@ -426,7 +420,7 @@ export function StorageSettings() {
           {
             key: 'formats',
             title: 'Formats and what projects may choose',
-            current: <FormatsCurrent view={view} />,
+            rows: formatRows(view),
             form: (close) => <FormatsForm view={view} reload={reload} setNotice={setNotice} close={close} />,
           },
         ]

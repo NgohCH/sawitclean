@@ -105,10 +105,7 @@ export function DepartmentCurrent({ project, act, state }: { project: Project; a
   const transfer = view?.transfer ?? null;
   return (
     <>
-      <p>
-        {project.owningDepartment.name}
-        {filed > 0 && <span className="meta"> · {filed === 1 ? '1 filed output file' : `${filed} filed output files`}</span>}
-      </p>
+      {filed > 0 && <p className="meta">{filed === 1 ? '1 filed output file' : `${filed} filed output files`}</p>}
       {transfer && transfer.label && (
         (transfer.state === 'move_failed' || transfer.state === 'rejected' ? (
           <Notice tone="warning">

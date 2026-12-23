@@ -70,10 +70,12 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
  * Arranging is off when the saved preferences or the page's figures could not be loaded. `#/?arrange=1` (the person
  * menu's "Arrange my Home page") opens the page arranging, and the address goes back to `#/`.
  */
-export function Home({ hash, userName, prefs, ready, failed, onChange, refused = false }: {
+export function Home({ hash, userName, prefs, ready, failed, onChange, refused = false, sample }: {
   hash: string; userName: string; prefs: Prefs; ready: boolean; failed: boolean; onChange: Save;
   /** Home is shown in place of a page this person cannot open (D166 item 17): it says so above its content. */
   refused?: boolean;
+  /** The way into the sample project (D193), shown while the person has no project. */
+  sample?: React.ReactNode;
 }) {
   const [reply, setReply] = useState<HomeReply | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,6 +214,7 @@ export function Home({ hash, userName, prefs, ready, failed, onChange, refused =
           Your saved display choices could not be loaded, so the starting page is shown and arranging is off. Reload the page to try again.
         </p>
       )}
+      {reply && !reply.groups.projects && sample}
       {isArranging && (
         <div className="arrange-banner">
           <p className="arrange-banner-text">Arranging your page. Drag a box, or select its handle and use the arrow keys. Changes save as you go.</p>

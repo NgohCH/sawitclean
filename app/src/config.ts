@@ -27,6 +27,8 @@ export interface DatabaseConfig {
 }
 
 export interface AppConfig extends DatabaseConfig {
+  /** The most database connections the API's own pool holds; the driver's 10 unless set (the sample project's instance). */
+  dbMaxConnections?: number;
   port: number;
   auth: AuthSettings;
   /** Secret used to hash one-time codes. Never stored in the database. */

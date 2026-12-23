@@ -42,6 +42,11 @@ export function chartTable(c: ChartValue): { head: string[]; rows: string[][] } 
   };
 }
 
+/** The words on a chart's button: what pressing it does, never what is already showing (D194). */
+export function toggleLabel(table: boolean): string {
+  return table ? 'Show as a chart' : 'Show as a table';
+}
+
 /** The link of each value cell in `chartTable`, laid out the same way. */
 export function chartTableLinks(c: ChartValue): (string | null)[][] {
   if (c.shape === 'stack') return c.series.map((_, i) => c.rows.map((r) => r.cells[i]?.link ?? null));

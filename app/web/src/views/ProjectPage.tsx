@@ -686,7 +686,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
         : null,
     },
     { term: 'Origin', value: project.copiedFrom ? <CopiedFromLabel from={project.copiedFrom} /> : null },
-    { term: 'Stages', value: project.stageTemplate?.name ?? null },
+    { term: 'Type of project', value: project.stageTemplate?.name ?? null },
     {
       term: 'You',
       value: roles.length > 0 ? roles.map(roleLabel).join(', ') : project.access ? `${accessLabel(project.access)} (read-only)` : project.isAdmin ? 'You manage appointments as an administrator' : null,

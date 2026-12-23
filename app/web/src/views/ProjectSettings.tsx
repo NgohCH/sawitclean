@@ -6,20 +6,20 @@ import { loadProjectContract } from './ProjectContract.tsx';
 import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
-import { authorityText, thresholdsText } from '../resourceScreens.ts';
+import { authorityText } from '../resourceScreens.ts';
 import { type GlanceRow, YOURS, digestSource, projectGlanceRows } from '../projectSettings.ts';
 import { leadDaysText } from '../settings.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
-import { ProjectAnalysisSettings } from './AnalysisSettings.tsx';
+import { ProjectAnalysisSettings, projectAnalysisRows } from './AnalysisSettings.tsx';
 import { ProjectApprovalsCurrent, ProjectApprovalsForm, useProjectApprovals } from './ApprovalSettings.tsx';
 import { DeletionDelegationCurrent, DeletionDelegationForm, showsDeletionDelegation } from './DeleteRestore.tsx';
 import { DeliveryHistory } from './Deliveries.tsx';
 import { DigestSend } from './DigestSend.tsx';
 import { type Act, DepartmentCurrent, DepartmentMove, useDepartmentMove } from './ProjectAccessPanels.tsx';
 import { Holidays } from './Holidays.tsx';
-import { type Group, NOT_ALLOWED, NOT_EDITOR, NotificationSettingsForm, type ProjectView, SOURCE_TEXT, dayList, digestText } from './NotificationSettings.tsx';
+import { type Group, NOT_ALLOWED, NOT_EDITOR, NotificationSettingsForm, type ProjectView, SOURCE_TEXT, dayList, digestText, noticeRows } from './NotificationSettings.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
 import { InlineForm } from './ContractForms.tsx';
 import { ProjectFinanceSettings } from './ProjectFinanceSettings.tsx';
@@ -29,6 +29,9 @@ import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not work. Try again.');
+
+/** Someone who may only look sees the values as text, and opens the whole form, read-only, for where they come from and their history. */
+const DETAILS = 'Details';
 
 const COLUMNS: Column<GlanceRow>[] = [
   { key: 'setting', header: 'Setting', cell: (r) => r.setting },
@@ -188,14 +191,16 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     {
       key: 'reminders',
       title: 'Calendar, reminders and the action-item email',
-      opener: anyNotice ? undefined : 'Details',
-      current: notices ? (
-        <p>
-          {notices.dayCounting === 'working' ? 'Working Days' : 'Calendar Days'}; reminders {leadDaysText(notices.leadDays)} days before the due date; escalation after {plural(notices.escalationDays, 'day')}; action-item email: {digestText(notices.digest)}.
-          {project.isParent && <span className="hint"> {PARENT_DIGEST_NOTE}</span>}
-        </p>
-      ) : <p className="loading">Loading</p>,
-      form: () => <NotificationSettingsForm projectId={projectId} onSaved={reloadAll} />,
+      opener: notices && !anyNotice ? DETAILS : undefined,
+      readOnly: !notices,
+      rows: notices ? [...noticeRows(notices), { key: 'digest', readOnly: !notices.canEdit.digest, label: 'Action-item email schedule', value: digestText(notices.digest) }] : undefined,
+      current: !notices ? <p className="loading">Loading</p> : (
+        <>
+          {project.isParent && <p className="hint">{PARENT_DIGEST_NOTE}</p>}
+          {!anyNotice && <p className="meta">{whoFor('calendar')}</p>}
+        </>
+      ),
+      form: (_close, saved) => <NotificationSettingsForm projectId={projectId} onSaved={() => { reloadAll(); saved(); }} />,
     },
     {
       key: 'holidays',
@@ -225,29 +230,41 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     {
       key: 'analysis',
       title: 'Automatic analysis',
-      opener: analysis && analysis.canEdit ? undefined : 'Details',
-      current: <p>{analysis ? explanationSentence(analysis) : 'Loading'}</p>,
-      form: () => <ProjectAnalysisSettings projectId={projectId} bare onSaved={load} />,
+      opener: analysis && !analysis.canEdit ? DETAILS : undefined,
+      readOnly: !analysis,
+      rows: analysis ? projectAnalysisRows(analysis) : undefined,
+      current: <p className="meta">{analysis ? explanationSentence(analysis) : 'Loading'}</p>,
+      form: (_close, saved) => <ProjectAnalysisSettings projectId={projectId} bare onSaved={() => { load(); saved('Saved. The change applies from the next check.'); }} />,
     },
     {
       key: 'outputs',
       title: 'Outputs',
-      opener: outputs && (outputs.editable.destination || outputs.editable.formats || outputs.editable.exportRoles) ? undefined : 'Details',
-      current: <p>{outputs ? `Destination: ${outputs.destination?.label ?? 'none chosen'}. Who may export: ${outputs.exportRoles.map((r) => EXPORT_ROLE_LABEL[r] ?? r).join(', ') || 'nobody'}.` : 'Loading'}</p>,
-      form: (close) => <ProjectOutputSettings projectId={projectId} bare onSaved={reloadAll} onClose={close} />,
+      opener: outputs && !(outputs.editable.destination || outputs.editable.formats || outputs.editable.exportRoles) ? DETAILS : undefined,
+      readOnly: !outputs,
+      rows: outputs ? [
+        { key: 'destination', readOnly: !outputs.editable.destination, label: 'Output destination', value: outputs.destination?.label ?? 'None chosen' },
+        { key: 'input', readOnly: !outputs.editable.formats, label: 'Formats it accepts', value: outputs.formats.input.map((f) => formatLabel(f.format)).join(', ') || 'None' },
+        { key: 'output', readOnly: !outputs.editable.formats, label: 'Formats it makes', value: outputs.formats.output.map((f) => formatLabel(f.format)).join(', ') || 'None' },
+        { key: 'roles', readOnly: !outputs.editable.exportRoles, label: 'Who may export', value: outputs.exportRoles.map((r) => EXPORT_ROLE_LABEL[r] ?? r).join(', ') || 'Nobody' },
+      ] : undefined,
+      current: outputs ? undefined : <p className="loading">Loading</p>,
+      form: (close, saved) => <ProjectOutputSettings projectId={projectId} bare onSaved={() => { reloadAll(); saved(); }} onClose={close} />,
     },
   ];
   if (showFinance && finance) {
     items.push({
       key: 'finance',
       title: 'Finance',
-      opener: finance.editable ? undefined : 'Details',
-      current: (
-        <p>
-          Financial tracking: {finance.settings.tracking === 'enabled' ? `Enabled, in ${finance.settings.currency ?? 'no currency yet'}` : 'Not required'}. {thresholdsText(finance.effective)}
-        </p>
-      ),
-      form: () => <ProjectFinanceSettings projectId={projectId} bare onSaved={load} />,
+      opener: finance.editable ? undefined : DETAILS,
+      // Tracking needs a currency, so the two are changed together.
+      rows: [
+        { key: 'tracking', group: 'tracking', readOnly: !finance.editable, label: 'Financial tracking', value: finance.settings.tracking === 'enabled' ? 'Enabled' : 'Not required' },
+        { key: 'currency', group: 'tracking', readOnly: !finance.editable || finance.currencyFixed, label: 'Reporting currency', value: finance.settings.currency ?? 'Not chosen' },
+        { key: 'warnings', readOnly: !finance.editable, label: 'Budget warnings', value: `${finance.effective.thresholds[0]}% and ${finance.effective.thresholds[1]}%${finance.effective.inherited ? ', from the organisation' : ''}` },
+        { key: 'readers', readOnly: !finance.editable, label: 'Who else can read financial detail', value: [...(finance.settings.membersRead ? ['Members'] : []), ...(finance.settings.grantsRead ? ['Audit and oversight holders'] : [])].join(', ') || 'Nobody' },
+      ],
+      current: finance.editable ? undefined : <p className="meta">{authorityText(finance)}</p>,
+      form: (_close, saved) => <ProjectFinanceSettings projectId={projectId} bare onSaved={() => { load(); saved(); }} />,
     });
   }
 
@@ -255,10 +272,11 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     items.push({
       key: 'contract',
       title: 'Contract management',
-      opener: contract.mayEdit ? undefined : 'Details',
+      readOnly: !contract.mayEdit,
+      rows: [{ key: 'contract', label: 'Contract management', value: contract.required ? 'Required' : 'Not required' }],
       current: (
         <>
-          <p>Contract management: {contract.required ? 'Required' : 'Not required'}. {contract.required ? 'The project shows a Contract section on its Overview.' : 'The Contract section is hidden. A link already made is kept.'}</p>
+          <p className="meta">{contract.required ? 'The project shows a Contract section on its Overview.' : 'The Contract section is hidden. A link already made is kept.'}{!contract.mayEdit && ' Only the Project Manager or a Deputy changes this, and only while the project is open.'}</p>
           <StatusRegion>{contractNotice && <Notice tone="success" live={false}>{contractNotice}</Notice>}</StatusRegion>
         </>
       ),
@@ -285,6 +303,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     key: 'approvals',
     title: 'Approvals',
     readOnly: !approvals.policy?.mayEdit,
+    rows: approvals.policy ? [{ key: 'approvals', label: 'Approvals needed in this project', value: `${approvals.policy.effective}${approvals.policy.own === null ? ', from the organisation' : ''}` }] : undefined,
     current: <ProjectApprovalsCurrent state={approvals} />,
     form: (close) => <ProjectApprovalsForm state={approvals} onDone={close} />,
   });
@@ -292,6 +311,7 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     items.push({
       key: 'department',
       title: 'Owning department',
+      rows: [{ key: 'department', label: 'Department', value: project.owningDepartment.name }],
       current: <DepartmentCurrent project={project} act={act} state={department} />,
       form: (close) => <DepartmentMove project={project} act={act} state={department} onDone={close} />,
     });

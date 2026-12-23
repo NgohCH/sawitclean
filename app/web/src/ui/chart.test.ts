@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHART_HEIGHT, barGeometry, cellText, chartLayout, chartTable, chartTableLinks, chartText, columnLines, isEmpty, legendItems, linkAction, markName, shortLabel } from './chart.ts';
+import { CHART_HEIGHT, barGeometry, cellText, chartLayout, chartTable, chartTableLinks, chartText, columnLines, isEmpty, legendItems, linkAction, markName, shortLabel, toggleLabel } from './chart.ts';
 import type { ChartValue } from './homeValues.ts';
 
 const progress: ChartValue = {
@@ -273,4 +273,9 @@ test('isEmpty is true only for a non-blank empty text, and chartText agrees', ()
   assert.equal(isEmpty({ ...states, empty: '' }), false);
   assert.equal(chartText({ ...states, empty: '' }), chartText(states));
   assert.equal(isEmpty({ ...states, empty: 'Nothing yet.' }), true);
+});
+
+test('the button on a chart names what pressing it does, not what is showing', () => {
+  assert.equal(toggleLabel(true), 'Show as a chart');
+  assert.equal(toggleLabel(false), 'Show as a table');
 });

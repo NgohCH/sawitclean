@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, type AdminProjectRow, type ProjectSummary } from '../api.ts';
 import { go } from '../App.tsx';
 import { dayLabel, onTimeLabel, type OnTime, type PersonalDashboard, type PersonalProject, updatedLabel } from '../dashboard.ts';
@@ -152,7 +152,7 @@ function flagsFor(p: Row): string[] {
 }
 
 /** The project list (spec 7.4, D138): a count by state as filters, the current projects, then History (Deferred and Closed), a new-project form, and for administrators every project's role holders. */
-export function Projects({ isAdmin, outside = false, history, hash = '#/projects' }: { isAdmin: boolean; /** An external partner creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null; hash?: string }) {
+export function Projects({ isAdmin, outside = false, history, hash = '#/projects', sample }: { /** The sample project's card (D193). */ sample?: ReactNode; isAdmin: boolean; /** An external partner creates no project (spec 4.2). */ outside?: boolean; history: { archived: boolean } | null; hash?: string }) {
   const query = parseRoute(hash).query.toString();
   const filter = useMemo(() => projectsFilter(new URLSearchParams(query)), [query]);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -260,6 +260,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
       )}
       {creating && <NewProjectForm focusName={parseRoute(hash).query.get('new') === 'plain'} offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
       {error && <Notice tone="error">{error}</Notice>}
+      {!filter.has && !history && sample}
       <FilterChip chip={projectsChip(filter)} />
       {filter.has ? <BehindThisNumber filter={filter} /> : (
       <>

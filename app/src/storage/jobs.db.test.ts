@@ -182,7 +182,7 @@ describe('storage jobs', { skip: SKIP_NO_DB }, () => {
   });
 
   test('attempts are recorded without names or content', async () => {
-    const cols = (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'storage_attempts' ORDER BY column_name`)).rows.map((r) => r.column_name);
+    const cols = (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'storage_attempts' ORDER BY column_name`)).rows.map((r) => r.column_name);
     assert.deepEqual(cols, ['at', 'duration_ms', 'id', 'job', 'outcome', 'provider_status', 'subject_id']);
     const subject = uuidv7();
     let n = 0;

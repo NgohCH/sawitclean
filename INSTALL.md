@@ -370,6 +370,8 @@ Kainow uses two PostgreSQL accounts (D170). This is a deployment requirement: do
 
 **How it is set up.** `migrate` runs at every start, as the superuser. After the migrations it creates `kainow_app` if it is missing, sets its password from `KAINOW_APP_DB_PASSWORD`, and gives it its rights on every table, including tables a new release adds. There is nothing to run by hand. To change the password, change `KAINOW_APP_DB_PASSWORD` in `.env` and run `docker compose up -d`.
 
+**The sample project's role.** `migrate` also makes a role `kainow_sample`, without a password or a login, and a schema of the same name for the temporary copies of the sample project (D193). The role can reach only that schema, and `kainow_app` takes it on while it serves the sample. The schema is emptied when the last copy ends, holds nothing to keep, and is left out of backups. There is nothing to set.
+
 **Requirements for the server operator:**
 
 1. Set `KAINOW_APP_DB_PASSWORD` in `.env`. Compose refuses to start api, worker or migrate without it.

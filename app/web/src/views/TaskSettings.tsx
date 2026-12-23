@@ -6,6 +6,7 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -82,7 +83,7 @@ function TaskSettingsForm({ data, onSaved }: { data: Loaded; onSaved: () => void
         const b = data.bounds[r.key];
         const id = `task-${r.key}`;
         return (
-          <div key={r.key} className="stack">
+          <SettingField key={r.key} name={r.key}><div className="stack">
             <label htmlFor={id}>{r.label}</label>
             <div className="inline-form">
               <input id={id} type="number" inputMode="decimal" step={r.step} min={b.min} max={b.max} required value={Number.isNaN(form[r.key]) ? '' : form[r.key]} aria-describedby={`${id}-info`} onChange={(e) => setForm((f) => ({ ...f, [r.key]: e.target.value === '' ? NaN : Number(e.target.value) }))} />
@@ -91,7 +92,7 @@ function TaskSettingsForm({ data, onSaved }: { data: Loaded; onSaved: () => void
             <p id={`${id}-info`} className="hint">
               In force: {data.settings[r.key]} · Default: {data.defaults[r.key]} · Allowed: {b.min}–{b.max}. {r.hint}
             </p>
-          </div>
+          </div></SettingField>
         );
       })}
       {problem && <Notice tone="error">{problem}</Notice>}
@@ -158,13 +159,7 @@ export function TaskSettings() {
           {
             key: 'tasks',
             title: 'Estimates and imports',
-            current: (
-              <ul className="plain">
-                {ROWS.map((r) => (
-                  <li key={r.key}>{r.label}: {s[r.key]} {r.unit}</li>
-                ))}
-              </ul>
-            ),
+            rows: ROWS.map((r) => ({ key: r.key, label: r.label, value: `${s[r.key]} ${r.unit}` })),
             form: (close) => (
               <TaskSettingsForm
                 data={data}

@@ -36,8 +36,9 @@ export async function createApp(
   options: AppOptions & { logger?: false | LoggerService | LogLevel[]; webDir?: string; noticesDir?: string } = {},
 ): Promise<NestExpressApplication> {
   const { logger, webDir: webDirOverride, noticesDir: noticesDirOverride, ...appOptions } = options;
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config, appOptions), {
-    logger: logger ?? ['error', 'warn', 'log'],
+  const logging = logger ?? (['error', 'warn', 'log'] as LogLevel[]);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config, { ...appOptions, logging }), {
+    logger: logging,
     bodyParser: false,
   });
   app.disable('x-powered-by');

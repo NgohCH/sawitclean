@@ -15,7 +15,7 @@ The header stays at the top on every tab:
 - the project's **name** and **status** (Draft, Planned, Active, Deferred or Closed), and **Archived** if it is;
 - **Owning department**, and any **Participating departments**;
 - **Project Manager**;
-- **Stages** (the type of project) and **Stage** (the current one, with how many days it has run, or "Stopped when deferred" or "Stopped when closed");
+- **Type of project**, which decides its stages, and **Stage** (the current one, with how many days it has run, or "Stopped when deferred" or "Stopped when closed");
 - **You**: your role, or "Audit access (read-only)", or "You manage appointments as an administrator";
 - on a sub-project, **Part of** (its parent) and its **Sub-project lead**;
 - **Origin**, if the project was copied from another.

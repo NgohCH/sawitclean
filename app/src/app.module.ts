@@ -1,4 +1,4 @@
-import { Global, Module, type DynamicModule } from '@nestjs/common';
+import { Global, Module, type DynamicModule, type LogLevel, type LoggerService } from '@nestjs/common';
 import { AuthModule, type AuthOptions } from './auth/auth.module';
 import type { Clock } from './auth/tokens';
 import { ClockModule } from './common/clock.module';
@@ -43,6 +43,7 @@ import { LeadershipModule } from './leadership/leadership.module';
 import type { StorageConnectorFactory } from './storage/connector-factory';
 import { OutputsModule } from './outputs/outputs.module';
 import { StorageModule } from './storage/storage.module';
+import { SampleModule } from './sample/sample.module';
 import { SettingsSummaryModule } from './settings-summary/settings-summary.module';
 
 @Global()
@@ -76,6 +77,10 @@ export interface AppOptions extends AuthOptions {
   storageConnectors?: StorageConnectorFactory;
   /** Tests only: replaces the pg-boss send that wakes the shared-item fan-out after a commit. */
   fanOutNudge?: FanOutNudge;
+  /** This is the sample project's own instance (sample/runner.ts), which has no sample inside it. */
+  insideSample?: boolean;
+  /** What the application logs, put back after the sample's instance has started quietly. */
+  logging?: false | LoggerService | LogLevel[];
 }
 
 @Module({})
@@ -104,7 +109,8 @@ export class AppModule {
         ProjectsModule,
         NotesModule,
         EmailModule.register(options.emailNudge),
-        FanOutModule.register(options.fanOutNudge),
+        // One nudge serves the whole process: the sample's instance must not put its own in place of the real one.
+        ...(options.insideSample ? [] : [FanOutModule.register(options.fanOutNudge)]),
         ExtractionModule.register(options.extractionQueue),
         ChangesModule,
         NotificationsModule,
@@ -124,6 +130,7 @@ export class AppModule {
         StorageModule.register(options.storageConnectors),
         OpsModule,
         SettingsSummaryModule.register(discussion),
+        ...(options.insideSample ? [] : [SampleModule.register(options.logging)]),
       ],
       controllers: [HealthController],
     };

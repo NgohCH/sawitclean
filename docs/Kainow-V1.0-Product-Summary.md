@@ -43,6 +43,7 @@ These are product targets. Fast processing alone does not establish extraction a
 - Exactly one PM is accountable; transfer waits for eligible replacement acceptance and explicitly records the outgoing person’s role.
 - Projects can add members as needed.
 - A project can start without a planned end date.
+- Everyone from the organisation can try Kainow for their first 30 days on a built-in sample project, clearly marked as a tutorial, with a guided tour. What they change is only theirs, resets when they sign out, and is counted nowhere (D193).
 
 ## 4. Roles and accountability
 

@@ -6,7 +6,7 @@
 
 Home is the first page you see after signing in. It answers two questions at a glance: **what needs me now?** and **how is my work going?** It shows number boxes, charts and short lists, and you can arrange them the way you like.
 
-You reach it from **Home** in the side menu, or by choosing your organisation's logo in the top bar. Kainow also shows Home when you open an address you are not allowed to see, with the message "You can't open that page. Ask the project's Project Manager if you need it."
+You reach it from **Home** in the side menu, or by choosing your organisation's logo in the top bar, or the name **Kainow** at the top of the side menu. Kainow also shows Home when you open an address you are not allowed to see, with the message "You can't open that page. Ask the project's Project Manager if you need it."
 
 ![Home: the greeting, the number boxes, the charts, then the lists](images/home.png)
 
@@ -22,6 +22,10 @@ Below come three bands, always in this order:
 
 On a wide screen, four boxes, three charts and three lists sit side by side. On a medium screen, two of each. On a phone, everything is in one column.
 
+### Before you have a project
+
+While you are in no current project, Home starts with a box offering the **sample project**, for as long as it is open to you (30 days). Choose **Start the tour** to try Kainow on it. The box goes once you have a project of your own; the sample project stays on **Projects** and in the side menu. It is never counted in Home's numbers, charts or lists. See [The sample project](05-projects.md#the-sample-project).
+
 ### Every number opens what is behind it
 
 Choose a number box (it reads **Open ›** at its bottom right), or a bar or a piece of a chart, and Kainow opens the list of tasks or projects that make up that number. The list shows what it is filtered to, for example "Showing: overdue". Choose **✕** on that label to see the whole list again.
@@ -30,7 +34,7 @@ When a box such as **Overdue in my projects** opens the **Projects** page, the p
 
 ### Reading a chart
 
-Each chart writes its numbers on or beside its bars, so you never need to judge a length or a colour. **Show as a table** swaps the chart for a table of the same numbers; choose it again to see the chart. A chart with more projects or departments than it can show ends with "and … more".
+Each chart opens as a table of its numbers. **Show as a chart** draws the same numbers as bars, with each number written on or beside its bar, so you never need to judge a length or a colour. The link then reads **Show as a table**; choose it to go back. The boxes open as tables again the next time you come to the page. A chart with more projects or departments than it can show ends with "and … more".
 
 Colours mark states such as overdue, blocked and done, but a word always goes with the colour.
 

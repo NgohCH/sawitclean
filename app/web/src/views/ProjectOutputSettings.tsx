@@ -2,6 +2,7 @@ import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, 
 import { ApiError, api } from '../api.ts';
 import { formatWhen } from '../format.ts';
 import { EXPORT_ROLES, EXPORT_ROLE_LABEL, type ExportRole, type OutputSettingsView, type ReportType, effectiveSourceLabel, formatLabel } from '../outputs.ts';
+import { SettingField, useSettingShown } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -58,6 +59,7 @@ export const who = (editable: boolean) => (editable ? 'You may change this.' : N
  * may not change anything, the values); its Cancel calls `onClose`, which closes that box.
  */
 export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClose }: { projectId: string; bare?: boolean; onSaved?: () => void; onClose?: () => void }) {
+  const shown = useSettingShown();
   const { policy: view, reload } = useOutputPolicy(projectId);
   const uid = useId();
   const [destinationId, setDestinationId] = useState('');
@@ -150,6 +152,7 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
       {showForm && (
         <Box bare={bare}><form className="stack" aria-label="Change output settings" onSubmit={save} onKeyDown={(e) => e.key === 'Escape' && cancel()}>
           {view.editable.destination && (
+<SettingField name="destination">
             <label>
               Output destination
               <select value={destinationId} onChange={(e) => setDestinationId(e.target.value)}>
@@ -157,9 +160,11 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
                 {view.availableDestinations.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
               </select>
             </label>
+</SettingField>
           )}
           {view.editable.formats && (
             <>
+<SettingField name="input">
               <fieldset>
                 <legend>Formats it accepts</legend>
                 <label className="check"><input type="radio" name={`${uid}-in`} checked={inputMode === 'all'} onChange={() => setInputMode('all')} /> All the organisation approves</label>
@@ -168,6 +173,8 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
                   <label key={f} className="check"><input type="checkbox" checked={inputFormats.includes(f)} onChange={() => setInputFormats((l) => toggle(l, f))} /> {formatLabel(f)}</label>
                 ))}
               </fieldset>
+</SettingField>
+<SettingField name="output">
               <fieldset>
                 <legend>Formats it makes</legend>
                 <label className="check"><input type="radio" name={`${uid}-out`} checked={outputMode === 'all'} onChange={() => setOutputMode('all')} /> All the organisation approves</label>
@@ -176,16 +183,19 @@ export function ProjectOutputSettings({ projectId, bare = false, onSaved, onClos
                   <label key={f} className="check"><input type="checkbox" checked={outputFormats.includes(f)} onChange={() => setOutputFormats((l) => toggle(l, f))} /> {formatLabel(f)}</label>
                 ))}
               </fieldset>
-              <p className="hint">Removing a format affects new imports and new outputs only.</p>
+</SettingField>
+              {shown('input', 'output') && <p className="hint">Removing a format affects new imports and new outputs only.</p>}
             </>
           )}
           {view.editable.exportRoles && (
+<SettingField name="roles">
             <fieldset>
               <legend>Who may export</legend>
               {EXPORT_ROLES.map((r) => (
                 <label key={r} className="check"><input type="checkbox" checked={roles.includes(r)} onChange={() => setRoles((l) => toggle(l, r))} /> {EXPORT_ROLE_LABEL[r]}</label>
               ))}
             </fieldset>
+</SettingField>
           )}
           <label>Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           {error && <Notice tone="error">{error}</Notice>}

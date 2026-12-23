@@ -13,6 +13,7 @@ import {
   thresholdsText,
   turnOffPreviewText,
 } from '../resourceScreens.ts';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -110,10 +111,11 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
   }
 
   return (
-    <Box bare={bare} className="stack" labelledBy="finance-settings-heading">
-      <h3 id="finance-settings-heading" className={bare ? 'visually-hidden' : undefined}>Finance</h3>
+    <Box bare={bare} className="stack" labelledBy={bare ? undefined : "finance-settings-heading"}>
+      {!bare && <h3 id="finance-settings-heading">Finance</h3>}
       <p className="meta">{authorityText(view)}</p>
       <form className="stack" onSubmit={submit} aria-label="Finance settings">
+<SettingField name="tracking">
         <fieldset disabled={!editable || busy}>
           <legend>Financial tracking</legend>
           <label className="check">
@@ -126,7 +128,9 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
           </label>
           <span className="hint">Effective now: {s.tracking === 'enabled' ? 'Enabled' : 'Not required'}.</span>
         </fieldset>
+</SettingField>
 
+<SettingField name="currency">
         <label>
           Reporting currency
           <select value={currency} disabled={!editable || busy || currencyLocked} aria-describedby="currency-hint" onChange={(e) => setCurrency(e.target.value)}>
@@ -139,7 +143,9 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
             {currencyLocked ? FIXED : `Organisation default: ${view.organisation.defaultCurrency}.`}
           </span>
         </label>
+</SettingField>
 
+<SettingField name="warnings">
         <fieldset disabled={!editable || busy}>
           <legend>Warning thresholds</legend>
           <div className="inline-form">
@@ -157,7 +163,9 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
           </span>
           {thresholdError && <span role="alert" className="field-error">{thresholdError}</span>}
         </fieldset>
+</SettingField>
 
+<SettingField name="readers">
         <fieldset disabled={!editable || busy}>
           <legend>Who can read financial detail</legend>
           <p className="meta">The Project Manager, Deputies, Owner and Sponsors always can.</p>
@@ -170,6 +178,7 @@ export function ProjectFinanceSettings({ projectId, bare = false, onSaved }: { p
             Audit and oversight holders
           </label>
         </fieldset>
+</SettingField>
 
         {editable && (
           <>

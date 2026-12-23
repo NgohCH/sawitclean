@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 import { AuthFrame } from '../App.tsx';
-import { COPYRIGHT, FALLBACK_ABOUT, LICENCE_STATEMENT, SOURCE_STATEMENT, aboutLinks, readAbout, versionLine, type AboutInfo } from '../about.ts';
+import { ABOUT_FEATURES, ABOUT_LEAD, COPYRIGHT, FALLBACK_ABOUT, LICENCE_STATEMENT, SOURCE_STATEMENT, aboutLinks, readAbout, versionLine, type AboutInfo } from '../about.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { Box } from '../ui/Box.tsx';
+import { BoxGrid } from '../ui/BoxGrid.tsx';
+
+const Copyright = () => <p className="about-copyright">{COPYRIGHT}</p>;
 
 /** GET /about, which needs no sign-in; until (or unless) it answers, the licence and the public repository are shown. */
 function useAbout(): { info: AboutInfo; read: boolean } {
@@ -25,10 +28,18 @@ function useAbout(): { info: AboutInfo; read: boolean } {
 function AboutBody({ info, read }: { info: AboutInfo; read: boolean }) {
   return (
     <>
+      <p className="about-lead">{ABOUT_LEAD}</p>
+      <BoxGrid className="about-features">
+        {ABOUT_FEATURES.map((f) => (
+          <Box key={f.title} title={f.title} className={f.stress ? 'about-stress' : undefined}>
+            <p>{f.text}</p>
+            <ul>{f.points.map((p) => <li key={p}>{p}</li>)}</ul>
+          </Box>
+        ))}
+      </BoxGrid>
       <Box labelledBy="about-version" className="about-box">
-        <h2 id="about-version" className="box-title">Kainow</h2>
+        <h2 id="about-version" className="box-title">Version</h2>
         <p className="about-version" aria-live="polite">{read ? versionLine(info) : 'Reading the version…'}</p>
-        <p className="meta">{COPYRIGHT}</p>
       </Box>
       <Box labelledBy="about-licence" className="about-box">
         <h2 id="about-licence" className="box-title">Licence and source code</h2>
@@ -57,8 +68,9 @@ export function About() {
   const { info, read } = useAbout();
   return (
     <main className="page narrow">
-      <PageHeader title="About Kainow" intro="The version running here, its licence, and where to get its source code." />
+      <PageHeader title="About Kainow" intro="What Kainow does, then its version, licence and source code." />
       <AboutBody info={info} read={read} />
+      <Copyright />
     </main>
   );
 }
@@ -72,6 +84,7 @@ export function AboutSignedOut() {
         <h1>About Kainow</h1>
         <AboutBody info={info} read={read} />
         <p><a href="#/">Back</a></p>
+        <Copyright />
       </main>
     </AuthFrame>
   );

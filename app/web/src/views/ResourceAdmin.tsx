@@ -9,6 +9,7 @@ import { orgSettingsProblem, settingsChangeText } from '../resourceScreens.ts';
 import { ResourceCatalogue } from './ResourceCatalogue.tsx';
 import { useReturnFocus } from './useReturnFocus.ts';
 import { byDisplayName } from '../person.ts';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -214,11 +215,14 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
       {!bare && <h2 id="finance-admin-heading" className="box-title">Finance</h2>}
       <p className="meta">These are the organisation's defaults. {may && 'A project can set its own warning thresholds. '}Spending warnings are advisory and never block anything.</p>
       <form className="stack" onSubmit={save} aria-label="Finance settings">
+<SettingField name="may">
         <label className="check">
           <input type="checkbox" checked={may} onChange={(e) => setMay(e.target.checked)} />
           Projects may manage their own finance settings
         </label>
         <span className="hint">When off, only an Administrator can change a project's finance settings. Existing settings stay in force.</span>
+</SettingField>
+<SettingField name="enabled">
         <fieldset>
           <legend>Enabled currencies</legend>
           {CURRENCIES.map((c) => (
@@ -229,6 +233,8 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
           ))}
           <span className="hint">Turning one off stops new selection and keeps existing entries.</span>
         </fieldset>
+</SettingField>
+<SettingField name="default">
         <label>
           Default currency
           <select value={def} onChange={(e) => setDef(e.target.value)}>
@@ -236,6 +242,8 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
             {!enabled.includes(def) && <option value={def}>{def} (not enabled)</option>}
           </select>
         </label>
+</SettingField>
+<SettingField name="warnings">
         <fieldset>
           <legend>Default warning thresholds</legend>
           <div className="inline-form">
@@ -250,6 +258,7 @@ function FinanceSettingsPanel({ bare = false, onChanged }: { bare?: boolean; onC
           </div>
           <span className="hint">Whole percentages from 1 to 200, the first below the second. The defaults are 80 and 100.</span>
         </fieldset>
+</SettingField>
         <label>
           Reason
           <input required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -334,8 +343,16 @@ export function ResourceAdmin() {
           {
             key: 'finance',
             title: 'Finance defaults',
-            current: <p>{s ? `Default currency ${s.defaultCurrency}; warnings at ${s.warnFirstPct}% and ${s.warnSecondPct}%.` : 'Loading'}</p>,
-            form: () => <FinanceSettingsPanel bare onChanged={load} />,
+            readOnly: !s,
+            // The default currency must be one of the enabled ones.
+            rows: s ? [
+              { key: 'may', label: 'Projects may manage their own finance settings', value: s.projectsMayManageFinance ? 'Yes' : 'No' },
+              { key: 'enabled', group: 'currencies', label: 'Enabled currencies', value: s.enabledCurrencies.join(', ') },
+              { key: 'default', group: 'currencies', label: 'Default currency', value: s.defaultCurrency },
+              { key: 'warnings', label: 'Spending warnings', value: `${s.warnFirstPct}% and ${s.warnSecondPct}%` },
+            ] : undefined,
+            current: s ? undefined : <p className="loading">Loading</p>,
+            form: (_close, saved) => <FinanceSettingsPanel bare onChanged={() => { load(); saved(); }} />,
           },
         ]}
       />

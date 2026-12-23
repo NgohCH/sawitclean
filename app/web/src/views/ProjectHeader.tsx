@@ -99,7 +99,7 @@ export function ProjectHeader({
             </div>
           )}
           {project.copiedFrom && <div><dt>Origin</dt><dd><CopiedFromLabel from={project.copiedFrom} /></dd></div>}
-          {project.stageTemplate && <div><dt>Stages</dt><dd>{project.stageTemplate.name}</dd></div>}
+          {project.stageTemplate && <div><dt>Type of project</dt><dd>{project.stageTemplate.name}</dd></div>}
           {project.stage && (
             <div><dt>Stage</dt><dd>{`${project.stage.stage}${project.stage.substage ? `: ${project.stage.substage}` : ''} (${stageTiming(project.stage, new Date())})`}</dd></div>
           )}

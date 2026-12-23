@@ -120,6 +120,7 @@ export function EmailPreferencesSection() {
       {prefs && (
         <>
           {prefs.projects.length === 0 && <p className="meta">You do not hold a role in any project, so there is nothing to set.</p>}
+          <div className="pref-list">
           {prefs.projects.map((p) => (
             <fieldset key={p.projectId} className="pref-project">
               <legend>{p.name}</legend>
@@ -132,6 +133,7 @@ export function EmailPreferencesSection() {
               <p className="pref-status meta" role="status" aria-live="polite">{status[p.projectId] ?? ''}</p>
             </fieldset>
           ))}
+          </div>
         </>
       )}
     </Box>

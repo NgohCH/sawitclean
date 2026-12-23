@@ -30,6 +30,6 @@ import { StageTemplatesService } from './stage-templates.service';
 @Module({
   controllers: [OrganisationController, ProjectsController, DuplicateController, SubProjectsController, ParentViewsController, MembersController, InvitationsController, GrantsController, StageTemplatesController, ProfileController, LessonsController, RoleRequestsController],
   providers: [ProjectAccess, OrganisationService, ProjectsService, DuplicateService, SubProjectsService, ParentViewsService, MembershipsService, InvitationsService, HoldsService, GrantsService, DepartmentTransferService, StageTemplatesService, ProfileService, LessonsService, RoleRequestsService],
-  exports: [ProjectAccess, OrganisationService, InvitationsService, StageTemplatesService],
+  exports: [ProjectAccess, ProjectsService, OrganisationService, InvitationsService, StageTemplatesService],
 })
 export class ProjectsModule {}

@@ -30,7 +30,7 @@ describe('normalisePrefs', () => {
 
   test('colour scheme: red by default, old documents keep their accent, unknown values fall back', () => {
     const d = normalisePrefs({});
-    assert.equal(d.accent, 'red');
+    assert.equal(d.accent, 'crimson');
     assert.equal(d.accentChosen, false);
     const old = normalisePrefs({ accent: 'teal' });
     assert.equal(old.accent, 'teal');
@@ -38,7 +38,7 @@ describe('normalisePrefs', () => {
     const org = normalisePrefs({ accent: 'organisation', accentChosen: true });
     assert.equal(org.accent, 'organisation');
     assert.equal(org.accentChosen, true);
-    assert.equal(normalisePrefs({ accent: 'green' }).accent, 'red');
+    assert.equal(normalisePrefs({ accent: 'green' }).accent, 'crimson');
     assert.equal(normalisePrefs({ accent: 'crimson', accentChosen: true }).accent, 'crimson', 'the Crimson scheme is kept');
     assert.equal(normalisePrefs({ accentChosen: 'yes' }).accentChosen, false);
   });

@@ -77,7 +77,7 @@ export function DigestSend({ projectId, onSent, bare = false }: { projectId: str
             <div><dt>As at</dt><dd>{formatWhen(preview.asAt)} (UTC+8)</dd></div>
           </dl>
           <p className="meta">This is your copy. Each person gets their own open tasks first.</p>
-          <pre className="email-body">{preview.body}</pre>
+          <pre className="email-body" tabIndex={0} role="region" aria-label="Text of the email">{preview.body}</pre>
           <div className="decision">
             <Button type="button" variant="main" disabled={busy} onClick={() => void confirm()}>Confirm and send</Button>
             <Button type="button" onClick={() => { setPreview(null); setTimeout(() => start.current?.focus(), 0); }}>Cancel</Button>

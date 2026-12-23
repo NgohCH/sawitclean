@@ -247,6 +247,17 @@ export class AuthService {
     return row ? { user: toAuthUser(row), sessionId: row.session_id } : null;
   }
 
+  /** Which of these sessions still let someone in, by the rule of resolveSession. */
+  async liveSessions(ids: string[]): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.id::text = ANY($1) AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'
+          AND ($3 = 0 OR s.last_active_at > $2 - make_interval(mins => $3))`,
+      [ids, this.clock(), this.config.auth.idleMinutes],
+    );
+    return rows.map((r) => r.id);
+  }
+
   /** Records that the person is using the page (the only thing besides signing in that keeps a session from going idle). */
   async touch(sessionId: string): Promise<void> {
     await this.pool.query('UPDATE sessions SET last_active_at = $2 WHERE id = $1 AND revoked_at IS NULL', [sessionId, this.clock()]);

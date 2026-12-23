@@ -594,7 +594,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   say((await wide.$eval('html', (e) => e.getAttribute('data-tabs'))) === 'grey', 'choosing Grey dividers on My profile does not change the tabs');
   await wide.reload({ waitUntil: 'networkidle0' });
   say((await wide.$eval('html', (e) => e.getAttribute('data-tabs'))) === 'grey', 'the chosen tab style is not kept');
-  must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, tabStyle: 'boxes' }));
+  must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, tabStyle: 'boxes' }));
 
   // --- The design system and layouts (D174 to D176, spec §11): the states it added ------------------------------------------------
   // More, opened by keyboard: focus on it, Enter shows the list of the other tabs.
@@ -617,7 +617,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   // The Dark side menu in every scheme (D176), with a very dark organisation colour for the organisation's own scheme.
   must('organisation colour', await api('PUT', '/organisation/colour', { colour: '#1b1f3b', reason: 'Access check: a very dark organisation colour' }));
   const menuNotes = [];
-  for (const accent of ['red', 'teal', 'blue', 'plum', 'slate', 'organisation']) {
+  for (const accent of ['red', 'teal', 'blue', 'plum', 'slate', 'crimson', 'organisation']) {
     must('preferences', await api('PUT', '/me/preferences', { theme: 'dark', accent, accentChosen: true, menu: 'dark', tabStyle: 'boxes' }));
     await open(wide, `#/projects/${walkId}`);
     // The preferences took effect, and the current item stands out from the menu by 3:1 (D176), its words by 4.5:1, measured
@@ -642,7 +642,7 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   }
   console.log(`Dark side menu, current item (D176): ${menuNotes.join('; ')}`);
   must('organisation colour', await api('PUT', '/organisation/colour', { colour: null, reason: 'Access check: back to the default' }));
-  must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, menu: 'light', tabStyle: 'boxes' }));
+  must('preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, menu: 'light', tabStyle: 'boxes' }));
 }
 
 /**
@@ -832,7 +832,7 @@ export async function subProjectsWalk({ base, db, api, must, check, wide, narrow
     ['copy task page, with evidence and its own dates', taskHash],
     ['the announcement with a reply for one sub-project', threadHash],
   ]) await both(`Dark, ${label}`, hash);
-  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false }));
 }
 
 /**
@@ -848,7 +848,7 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
   const { say, open, settle, sees, press, fill, both } = helpers({ base, db, check, wide, narrow });
   const role = (projectId, who, r) =>
     db.query(`insert into memberships (id, project_id, user_id, role, starts_on) values ($1, $2, $3, $4, ${TODAY} - 1)`, [randomUUID(), projectId, who, r]);
-  const prefs = (theme, timeline, needsYou = 'board') => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', views: { timeline, needsYou } });
+  const prefs = (theme, timeline, needsYou = 'board') => api('PUT', '/me/preferences', { theme, accent: 'crimson', accentChosen: theme !== 'light', views: { timeline, needsYou } });
 
   // --- The project and its tasks --------------------------------------------------------------------------------------------
   const project = must('gantt project', await api('POST', '/projects', { name: 'Gantt access check', purpose: 'Check the Gantt chart with axe.', owningDepartmentId: department.id })).project;
@@ -964,7 +964,7 @@ export async function ganttWalk({ base, db, api, must, check, wide, narrow, user
   await sees(wide, 'applied');
   await check('wide: Light, Timeline after Approve all', wide);
   await screens('Dark');
-  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, views: { timeline: 'gantt' } }));
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, views: { timeline: 'gantt' } }));
 }
 
 /**
@@ -1116,7 +1116,7 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
   await db.query(`insert into tasks (id, project_id, depth, title, assignee_id, due_on, status, authorised_by, authorised_at) values ($1, $2, 0, 'Agree the delivery dates', $3, ${TODAY} + 4, 'not_started', $3, now())`, [randomUUID(), project.id, user]);
 
   // --- The Administrator's screens, in Light and Dark ------------------------------------------------------------------------
-  const adminPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', views: { work: 'list' } });
+  const adminPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'crimson', accentChosen: theme !== 'light', views: { work: 'list' } });
   const opener = (key) => async (page) => {
     await page.click(`main button[data-opener="${key}"]`);
     await wait(300);
@@ -1141,7 +1141,8 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
       await approveAs(page, hint('admin-google-test', 'a11y.test' + '@gmail.example', '', '', 'true'));
       await sees(page, 'Google sign-in works');
     });
-    await both(`${scheme}, Sign-in settings, Microsoft box open`, '#/settings/sign-in', opener('microsoft'));
+    await both(`${scheme}, Sign-in settings, Microsoft's IDs open`, '#/settings/sign-in', opener('microsoft/clientId'));
+    await both(`${scheme}, Sign-in settings, Microsoft's client secret open`, '#/settings/sign-in', opener('microsoft/secret'));
     await both(`${scheme}, Sign-in settings, everyday emailed codes box open`, '#/settings/sign-in', opener('codes'));
     await both(`${scheme}, Access settings, External partners box open`, '#/access-settings', opener('outside'));
     await both(`${scheme}, Access settings, External partners turned Off (the preview)`, '#/access-settings', async (page) => {
@@ -1170,13 +1171,13 @@ export async function outsideWalk({ base, db, api, must, check, wide, narrow, ne
     });
     await both(`${scheme}, Work tab with an external partner's tasks`, `#/projects/${project.id}/work`, (page) => sees(page, 'Jane Tan'));
   }
-  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false }));
 
   // --- Jane's own screens, in Light and Dark ----------------------------------------------------------------------------------
   const [janeWide, janeNarrow] = [await newWindow(1200, cookieJane), await newWindow(375, cookieJane)];
   const j = helpers({ base, db, check, wide: janeWide.page, narrow: janeNarrow.page });
   const janePrefs = async (theme, seen) => {
-    const r = await janeApi('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', notices: { secondCheck: seen } });
+    const r = await janeApi('PUT', '/me/preferences', { theme, accent: 'crimson', accentChosen: theme !== 'light', notices: { secondCheck: seen } });
     say(r.ok, `the external partner's preferences were not saved (${r.status})`);
   };
   const walls = async (page) => {
@@ -1245,7 +1246,7 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
       [who, JSON.stringify({ theme })],
     );
   const VIEWS = { views: { myTasks: 'due', needsYou: 'board' } };
-  const myPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'red', accentChosen: theme !== 'light', ...VIEWS });
+  const myPrefs = (theme) => api('PUT', '/me/preferences', { theme, accent: 'crimson', accentChosen: theme !== 'light', ...VIEWS });
 
   // --- The people, the project and their tasks ----------------------------------------------------------------------------
   const lead = await person('home.lead.a11y@example.org', 'Lena Lead');
@@ -1332,15 +1333,16 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
       await sees(page, 'Always shown');
       say((await hashOf(page)) === '#/', `arranging left the address at ${await hashOf(page)}`);
     });
-    await both(`${scheme}, Home with a chart shown as a table`, '#/', async (page) => {
+    await both(`${scheme}, Home with a table shown as a chart`, '#/', async (page) => {
       await homeDrawn(page);
       const toggle = await page.$('main .chart-toggle');
-      say(toggle, 'no "Show as a table" on a chart');
+      say(await page.$('main .chart table'), 'the charts do not open as tables');
+      say(toggle, 'no button to change a chart\'s display');
       await toggle.evaluate((e) => e.scrollIntoView({ block: 'center' }));
       await toggle.click();
       await wait(200);
-      say((await toggle.evaluate((e) => e.getAttribute('aria-pressed'))) === 'true', '"Show as a table" is not pressed');
-      say(await page.$('main .chart table'), 'the chart is not shown as a table');
+      say((await toggle.evaluate((e) => e.textContent.trim())) === 'Show as a table', 'the button does not offer the table again');
+      say(await toggle.evaluate((e) => !!e.closest('.chart').querySelector('.chart-plot')), 'the table is not shown as a chart');
     });
     await both(`${scheme}, Needs you, only the questions to resolve`, '#/needs-you?kind=question', (page) => sees(page, 'Showing: questions to resolve'));
     await both(`${scheme}, My tasks, only the overdue ones`, '#/my-tasks?show=overdue', (page) => sees(page, 'Showing: overdue'));
@@ -1400,7 +1402,7 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
   const rows = await wide.$$eval('main table tbody tr', (xs) => xs.filter((x) => !x.querySelector('td[colspan]')).length);
   say(rows === Number(overdue.value), `"My overdue tasks" says ${overdue.value}, and its list has ${rows} rows`);
   await check('wide: My tasks opened from the "My overdue tasks" tile', wide);
-  must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false }));
+  must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false }));
 }
 
 /**
@@ -1795,4 +1797,59 @@ export async function contractUploadWalk({ base, db, api, must, check, wide, nar
   }
   rmSync(folder, { recursive: true, force: true });
   await close();
+}
+
+/**
+ * The sample project (D193), as the Administrator, whose 30 days start at this sign-in: the session's own copy on the real
+ * server. Audited at both widths, in Light with comfortable spacing and in Dark with compact spacing: About Kainow, every
+ * tab of the sample as each of its three people (the banner on top), and every stop of the tour's eight steps. Step 6 shows draft
+ * minutes long enough to scroll in their box on a phone.
+ */
+export async function sampleWalk({ base, db, api, must, check, wide, narrow }) {
+  const { say, open, settle, hashOf, sees, press, both } = helpers({ base, db, check, wide, narrow });
+  const TABS = ['', 'work', 'proposals', 'notes', 'discussion', 'timeline', 'people', 'resources', 'outputs', 'settings', 'history'];
+  const STEPS = 8;
+  const ROLE = 'select:has(option[value="owner"]):has(option[value="member"])';
+  const stepOf = (page) => page.evaluate((n) => Number(new RegExp(`Step (\\d) of ${n}`).exec(document.body.innerText)?.[1] ?? 0), STEPS);
+  for (const [theme, density] of [['light', 'comfortable'], ['dark', 'compact']]) {
+    const scheme = theme === 'dark' ? 'Dark, compact' : 'Light';
+    must(scheme, await api('PUT', '/me/preferences', { theme, density, accent: 'crimson', accentChosen: theme !== 'light' }));
+    await both(`${scheme}, About Kainow`, '#/about');
+    for (const [name, page] of [['narrow', narrow], ['wide', wide]]) {
+      await open(page, '#/sample');
+      await page.waitForSelector(`.sample-page h1`, { timeout: 15000 });
+      const home = (await hashOf(page)).split('?')[0];
+      say(/^#\/projects\/[^/]+$/.test(home), `the sample opened at ${home}`);
+      for (const role of ['pm', 'owner', 'member']) {
+        await open(page, home);
+        await page.select(ROLE, role);
+        await settle(page);
+        for (const tab of TABS) {
+          await open(page, tab ? `${home}/${tab}` : home);
+          await page.waitForSelector('.sample-page h1', { timeout: 8000 });
+          await check(`${name}: ${scheme}, sample project as ${role}, ${tab || 'overview'}`, page);
+        }
+      }
+      await open(page, '#/sample?tour=1');
+      await sees(page, `Step 1 of ${STEPS}`, 'body');
+      // A step can have more than one stop: every stop is audited, up to the one that offers Finish.
+      const tip = () => page.$eval('.tour-tip', (e) => e.innerText);
+      for (let stop = 1, done = false; !done; stop++) {
+        say(stop <= 30, 'the tour does not end');
+        await settle(page);
+        await wait(600); // the page scrolls to the place the stop points at
+        const now = await tip();
+        const step = await stepOf(page);
+        await check(`${name}: ${scheme}, sample project tour, stop ${stop} (step ${step})`, page);
+        done = /^Finish$/m.test(now);
+        if (done) say(step === STEPS, `the tour ends at step ${step}, not ${STEPS}`);
+        else {
+          await press(page, /^(Next|Skip this step)$/, '.tour-tip');
+          for (const until = Date.now() + 10000; Date.now() < until && (await tip()) === now; ) await wait(150);
+          say((await tip()) !== now, `the tour did not move on from stop ${stop}`);
+        }
+      }
+    }
+  }
+  must('light', await api('PUT', '/me/preferences', { theme: 'light', density: 'comfortable', accent: 'crimson', accentChosen: false }));
 }

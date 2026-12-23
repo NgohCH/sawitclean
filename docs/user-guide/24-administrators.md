@@ -93,7 +93,9 @@ See [Asking for an Owner or Sponsor](15-people-and-roles.md#asking-for-an-owner-
 - **Search settings** finds a setting by name or purpose.
 - Each box shows its state (**Set up**, **Needs attention**, **Failing**, **Not in use** or **Could not check**) and up to three current values.
 
-Choose a box to open its page. Each page starts with **At a glance**, then one box per setting with **Change…**. Most changes ask for a reason, and each page keeps a **Change history** of who changed what, from what to what, and why.
+Choose a box to open its page. Each page starts with **At a glance**, then the settings in boxes. Choose a value marked **Edit** and it turns into its entry where it stands; settings that affect each other open together. **Close** leaves without saving. A box that holds a list, such as **Holidays**, opens with **Change…**. Most changes ask for a reason, and each page keeps a **Change history** of who changed what, from what to what, and why.
+
+![Access and records: the default and maximum grant lengths open for editing among the other values](images/setting-edit.png)
 
 ### Organisation and people
 
@@ -114,7 +116,8 @@ Choose a box to open its page. Each page starts with **At a glance**, then one b
 | **Approvals** | **Approvals needed**: 1, 2 or 3 (default 1). **Let a project's Owners and Sponsors set their own count** (default off). When you change the count, you choose whether waiting requests **keep** their approvals or **restart**. |
 | **Reminders and email** | **Day counting**: Working Days (default) or Calendar Days. **Working weekdays** (Monday to Friday). **Holidays**. **Reminder days before the due date** (default 7, 1). **Escalation delay** after the due date (default 3 days, 1–10). How often Kainow checks for notices (default every 15 minutes). **What projects may change for themselves**: the calendar, the reminders, the action-item email schedule (all off by default). You can preview a change before saving it. |
 | **Access and records** | **Automatic archive delay after closing** (12 months; 1–60). **Audit/Oversight default grant length** (30 days; 1–90). **Audit/Oversight maximum length per grant or extension** (90 days; 1–365). **Project invitations** validity (7 days; 1–30). **Allow external partners** (off). **Analytics export allowed** (on). **Project exports allowed** (off). Changing the archive delay first shows which Closed projects would be archived or unarchived. |
-| **Task settings** | **Hours in a working day** (default 8; 1 to 24): what "1 d" means when someone writes an estimate in days. Estimates already saved stay as they are. **Most rows in one import** (default 500; 1 to 2,000): a spreadsheet with more rows than this is refused. Choose the numbers, give a **Reason for the change** and choose **Save**. The page keeps a **Change history**. |
+| **Task settings** | **Hours in a working day** (default 8; 1 to 24): what "1 d" means when someone writes an estimate in days. Estimates already saved stay as they are. **Most rows in one import** (default 500; 1 to 2,000): a spreadsheet with more rows than this is refused. Choose a number to change it, give a **Reason for the change** and choose **Save**. The page keeps a **Change history**. |
+| **Sample project** | Whether everyone from the organisation can try Kainow on the made-up [sample project](05-projects.md#the-sample-project) for their first 30 days (On). Turning it Off takes it away from everyone at once; turned On again, people see it for the days they have left. The 30 days are fixed. It is counted nowhere, sends no email and uses no AI. A reason is needed, and the page keeps a **Change history**. |
 | **Resources and finance** | The shared **resource catalogue** and who else may maintain it; **Projects may manage their own finance settings** (on); **Enabled currencies** (MYR, SGD, USD); **Default currency** (MYR); **Default warning thresholds** (80% and 100%). |
 | **Sign-in** | Microsoft and Google sign-in, everyday emailed codes, and the External partners state. See [Sign-in and external partners](#sign-in-and-external-partners). |
 | **Report types** | The kinds of report people file outputs under; the name is also the folder name. Seven come ready-made: Status reports, Decisions and actions, Risk summaries, Specifications, Minutes, Exports, Other. |
@@ -179,11 +182,11 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
 
 ## Operations
 
-**Operations** shows backups, restore drills, disk space, updates and Kainow's health.
+**Operations** shows backups, restore drills, disk space, updates and Kainow's health. On a wide screen the boxes at the top stand two to a row: **Backups** and **Health**, **Updates** and **Restore drills**, **Protective mode** and **How backups run**. The records follow below them at the full width: **Backup runs**, **Update history**, **Restore drill records**, **Storage** and **Job queues**. On a narrow screen everything is in one column.
 
 - **Status strip**: last backup, last restore drill, each disk, **Protective mode**, last update check.
-- **Backups**: the latest runs and how long they are kept (30 days by default). Backups and drills run on the server on a schedule. There is no button for them here.
-- **Restore drills**: the latest drill, measured against the 4-hour target.
+- **Backups**: the last success and how long backups are kept (30 days by default). **Backup runs**, further down, lists the latest runs. Backups and drills run on the server on a schedule. There is no button for them here.
+- **Restore drills**: the latest drill, measured against the 4-hour target. Its checks and the earlier drills are in **Restore drill records**.
 - **Storage**: each disk's use and growth, and the **safe floor** of free space on the database disk (default 5 GB). Kainow warns at 80% and 90% use by default.
 - **Protective mode**: if free space falls below the safe floor, Kainow becomes read-only for everyone to protect the data. To end it, choose **Resume normal use** and give a reason. Five checks must pass: the disk was measured in the last 10 minutes, there is enough free space, the database answers, the database structure matches, and no backup is running. Then choose **Confirm**.
 - **Updates**: **Check now** looks for a newer signed release. **Approve update** schedules it for at least 15 minutes ahead (and at most 30 days), with an **Expected length** (default 30 minutes) and a reason. Everyone is emailed. The update takes its own backup first and stops if that fails. You can **Change time** or **Cancel the update** until it starts.

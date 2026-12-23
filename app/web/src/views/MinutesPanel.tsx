@@ -190,14 +190,15 @@ export function MinutesPanel({
         </Empty>
       )}
       {shown && banner && mode === 'view' && (
-        <div className={banner.className} tabIndex={0} aria-label={`Version ${shown.versionNo} of the draft minutes`}>
+        <div className={banner.className} role="group" aria-label={`Version ${shown.versionNo} of the draft minutes`}>
           <p className="ai-label draft-label">{banner.label}</p>
           <QuarantineNote text={shown.quarantineLabel} />
           <p className="meta">
             Version {shown.versionNo}, {formatWhen(shown.createdAt)}, covers messages up to #{shown.coversThroughNo}
             {banner.fromLine ? ` · ${banner.fromLine}` : ''}
           </p>
-          <pre className="minutes-text">{shown.body}</pre>
+          {/* The text scrolls inside its box, so the keyboard reaches the text itself. */}
+          <pre className="minutes-text" tabIndex={0} role="region" aria-label="Text of the draft minutes">{shown.body}</pre>
         </div>
       )}
       {mode === 'edit' && (

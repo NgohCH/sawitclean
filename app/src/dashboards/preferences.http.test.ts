@@ -81,7 +81,7 @@ describe('preferences endpoints', { skip: SKIP_NO_DB }, () => {
     await ann.request('PUT', '/me/preferences', { theme: 'dark', accent: 'blue' });
     const b = await bob.request('GET', '/me/preferences');
     assert.equal(b.body.theme, 'light');
-    assert.equal(b.body.accent, 'red');
+    assert.equal(b.body.accent, 'crimson');
     assert.equal(b.body.accentChosen, false);
     await bob.request('PUT', '/me/preferences', { accent: 'slate' });
     assert.equal((await ann.request('GET', '/me/preferences')).body.accent, 'blue');

@@ -222,3 +222,15 @@ test('the Setup guide is in Administration while go-live is open', () => {
   assert.equal(sideMenuGroups({ ...admin, isAdmin: false, setupGuide: true }).some((g) => g.items.some((i) => i.href === '#/setup-guide')), false);
   assert.equal(currentMenuHref('#/setup-guide'), '#/setup-guide');
 });
+
+test('the sample project’s setting belongs to Settings', () => {
+  assert.equal(currentMenuHref('#/settings/sample-project'), '#/settings');
+});
+
+test('the sample project is the last of your projects, marked as a tutorial, also for someone with no project yet (D193)', () => {
+  const yours = (projects: { items: { href: string; text: string }[]; more: boolean }) =>
+    sideMenuGroups({ isAdmin: false, hasGrant: false, maintainer: false, reviewer: false, reviewCount: 0, sample: true, projects }).find((g) => g.heading === 'Your projects')?.items;
+  const item = { href: '#/sample', text: 'Sample project', note: 'Tutorial' };
+  assert.deepEqual(yours({ items: [], more: false }), [item]);
+  assert.deepEqual(yours({ items: [{ href: '#/projects/1', text: 'A' }], more: true })?.at(-1), item);
+});

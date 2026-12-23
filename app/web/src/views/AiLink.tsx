@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { aiTabPath, getConnections } from '../ai.ts';
+import { inSample } from '../api.ts';
 
-/** Whether this person may manage the project's AI connections (and so gets the Settings › AI link). */
-export const mayManageAi = (projectId: string): Promise<boolean> => getConnections(projectId).then((l) => l.editable);
+/** Whether this person may manage the project's AI connections (and so gets the Settings › AI link). Never in the sample project (D193). */
+export const mayManageAi = (projectId: string): Promise<boolean> => (inSample() ? Promise.resolve(false) : getConnections(projectId).then((l) => l.editable));
 
 /** The Settings › AI line itself, for a screen that already knows the person may manage the project's AI connections. */
 export function AiSettingsLine({ projectId }: { projectId: string }) {

@@ -10,6 +10,14 @@ You give Kainow your meeting notes or minutes, or talk in a project's discussion
 
 From then on, everyone in the project can see who is doing what, by when, and what happened along the way.
 
+## Try it first: the sample project
+
+For your first 30 days, Kainow offers you a **Sample project: Library refurbishment**, marked **Tutorial**. It is on Home while you have no project, at the top of **Projects**, and in the side menu. It is a made-up project at a made-up organisation, there to try things on. Nothing in it is real, and nothing you do there reaches real work.
+
+![The Projects page with the sample project's card on top: the days left, Start the tour, Open the project and Remove from my view](images/sample-card.png)
+
+Choose **Start the tour** for eight short steps that follow a project from its meeting minutes to an approved output. At each step a note points at the place on the page and says what to press. See [The sample project](05-projects.md#the-sample-project).
+
 ## Four ideas that explain almost everything
 
 **1. The AI proposes; people authorise.**
@@ -120,6 +128,7 @@ Tasks have one of five statuses: **Not started**, **In progress**, **Blocked**, 
 
 ## Where to go next
 
+- Rather try than read? Open the [sample project](05-projects.md#the-sample-project).
 - New to Kainow as a team member? Read [Your first week as a Member](quick-start-member.md).
 - Running a project? Read [Your first week as a Project Manager](quick-start-project-manager.md).
 - Approving work? Read [Your first week as an Owner or Sponsor](quick-start-owner-sponsor.md).

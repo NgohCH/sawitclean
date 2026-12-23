@@ -87,6 +87,6 @@ for (const scheme of schemes) {
     await page.screenshot({ path: join(OUT, `${scheme}-${theme}-1200-dark-menu.jpg`), type: 'jpeg', quality: 70 });
   }
 }
-await api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, menu: 'light', density: 'comfortable', tabStyle: 'boxes' });
+await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, menu: 'light', density: 'comfortable', tabStyle: 'boxes' });
 await browser.close();
 console.log(`${n} screenshots in ${OUT}`);

@@ -18,7 +18,7 @@ export function TestRelease() {
           {s.paragraphs.map((p) => <p key={s.heading + "-" + p}>{p}</p>)}
           {s.markdown !== undefined && <Markdown markdown={s.markdown} idPrefix="known-issues" known={() => false} onMarker={() => undefined} />}
           {s.list && <ul>{s.list.map((i) => <li key={s.heading + "-" + i}>{i}</li>)}</ul>}
-          {s.links && <ul>{s.links.map((l) => <li key={l.href}><a href={l.href}>{l.text}</a></li>)}</ul>}
+          {s.links && <ul className="link-list">{s.links.map((l) => <li key={l.href}><a href={l.href}>{l.text}</a></li>)}</ul>}
         </Box>
       ))}
     </main>

@@ -54,12 +54,12 @@ export function useSaveStatus(onChange: (next: Prefs) => Promise<void>) {
 
 /**
  * Colour scheme, Light or dark, tab style, side menu and spacing (spec section 8, D135, 11a.2 spec 7). "Follow the
- * organisation" is the installation default (the organisation colour, else Red) and is marked until the person picks a
+ * organisation" is the installation default (the organisation colour, else Crimson) and is marked until the person picks a
  * fixed scheme; picking one records that the person chose it, and "Follow the organisation" goes back.
  */
 export function AppearanceChoice({ prefs, orgColour, save, name }: { prefs: Prefs; orgColour: string | null; save: (next: Prefs) => void; name: string }) {
   const shown = schemeFor(prefs, orgColour).key;
-  // A scheme saved as "organisation" before this choice existed follows the organisation too: it falls back to Red the same way.
+  // A scheme saved as "organisation" before this choice existed follows the organisation too: it falls back to Crimson the same way.
   const following = !prefs.accentChosen || prefs.accent === 'organisation';
   const followed = schemeFor(followOrganisation(prefs), orgColour);
   return (
@@ -68,7 +68,7 @@ export function AppearanceChoice({ prefs, orgColour, save, name }: { prefs: Pref
         <legend>Colour scheme</legend>
         <label className="choice">
           <input type="radio" name={`${name}-scheme`} checked={following} onChange={() => save(followOrganisation(prefs))} />
-          <span className="swatch" aria-hidden="true" style={{ background: followed.key === 'organisation' ? followed.tokens.accent : ACCENTS.red[prefs.theme].accent }} />
+          <span className="swatch" aria-hidden="true" style={{ background: followed.key === 'organisation' ? followed.tokens.accent : ACCENTS.crimson[prefs.theme].accent }} />
           <span>
             Follow the organisation
             <span className="hint">{followHint(prefs, orgColour)}</span>

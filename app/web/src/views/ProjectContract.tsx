@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api, replyLost } from '../api.ts';
+import { ApiError, api, inSample, replyLost } from '../api.ts';
 import {
   type Attempt, type ProjectContractView, type ProjectRelation, type ProposalPrefill, RELATION_CHOICES, STATUS_LABEL, cancelledText, longDay, proposalPrefill, readSectionOpen,
   referenceProblem, relationLabel, sectionControls, requestText, startLabel, writeSectionOpen,
@@ -12,8 +12,10 @@ import { Notice } from '../ui/Notice.tsx';
 /**
  * A project's contract, or null while the register is Off (or for an external partner). The register is asked first,
  * because the project's own address answers 404 then, and the browser would log that as an error on every project page.
+ * The sample project (D193) has no contract, whatever the organisation's register says.
  */
 export async function loadProjectContract(projectId: string): Promise<ProjectContractView | null> {
+  if (inSample()) return null;
   const me = await api.get<{ enabled: boolean }>('/contracts/me');
   return me.enabled === true ? api.get<ProjectContractView>(`/projects/${projectId}/contract`) : null;
 }

@@ -35,6 +35,9 @@ export const ACCENT_KEYS = ['red', 'teal', 'blue', 'plum', 'slate', 'crimson', '
 export type AccentKey = (typeof ACCENT_KEYS)[number];
 export type FixedAccentKey = Exclude<AccentKey, 'organisation'>;
 
+/** The scheme shown while the person has chosen none and the organisation has no usable colour of its own. */
+export const DEFAULT_SCHEME: FixedAccentKey = 'crimson';
+
 export const TAB_STYLES = ['boxes', 'grey', 'tinted'] as const;
 export type TabStyle = (typeof TAB_STYLES)[number];
 export const TAB_STYLE_LABELS: Record<TabStyle, string> = { boxes: 'Boxes', grey: 'Grey dividers', tinted: 'Tinted dividers' };
@@ -64,7 +67,7 @@ export const DEFAULT_VIEWS: Views = { work: 'board', workBy: 'status', myTasks: 
 export type Prefs = {
   theme: Theme;
   accent: AccentKey;
-  /** True once the person has picked a scheme; until then the installation default (organisation colour, else red) applies. */
+  /** True once the person has picked a scheme; until then the installation default (organisation colour, else Crimson) applies. */
   accentChosen: boolean;
   /** How a project's tabs look (D135). */
   tabStyle: TabStyle;
@@ -86,7 +89,7 @@ export type Prefs = {
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'light',
-  accent: 'red',
+  accent: 'crimson',
   accentChosen: false,
   tabStyle: 'boxes',
   menu: 'light',
@@ -126,7 +129,7 @@ export function resetLabel(parts: readonly PrefsPart[]): string {
     : 'Reset colour scheme, light or dark, tab style, side menu and spacing';
 }
 
-/** Back to the installation default: the organisation colour when it has a usable one, else Red. Nothing else changes. */
+/** Back to the installation default: the organisation colour when it has a usable one, else Crimson. Nothing else changes. */
 export const followOrganisation = (prefs: Prefs): Prefs => ({ ...prefs, accentChosen: false });
 
 /** The tab style shown; a document without one shows the default. */
@@ -213,13 +216,13 @@ export type ThemeTokens = {
 
 export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
   light: {
-    paper: '#ffffff',
-    well: '#f3f5f5',
+    paper: '#f5f2ed',
+    well: '#efebe4',
     surface: '#ffffff',
-    ink: '#13262b',
-    muted: '#52666b',
-    mutedWash: '#e4eae9',
-    controlBorder: '#748886',
+    ink: '#202328',
+    muted: '#5c6168',
+    mutedWash: '#ebe6de',
+    controlBorder: '#857e74',
     marker: '#ffd84a',
     markerWash: '#fff3bf',
     markerInk: '#8a7410',
@@ -232,13 +235,13 @@ export const THEME_TOKENS: Record<Theme, ThemeTokens> = {
     dangerWash: '#fbe4e4',
   },
   dark: {
-    paper: '#0f1a1d',
-    well: '#132226',
-    surface: '#172529',
-    ink: '#e6eeee',
-    muted: '#9fb3b6',
-    mutedWash: '#243438',
-    controlBorder: '#6f8a8d',
+    paper: '#17191d',
+    well: '#1b1e22',
+    surface: '#1f2227',
+    ink: '#eef0f2',
+    muted: '#a9aeb6',
+    mutedWash: '#2b2f35',
+    controlBorder: '#747a83',
     marker: '#6b5a00',
     markerWash: '#4a3f0a',
     markerInk: '#d9bd3a',
@@ -289,38 +292,6 @@ export const ACCENTS: Record<FixedAccentKey, Record<Theme, SchemeTokens>> = {
 };
 
 /**
- * The surfaces a scheme sets for itself; the other schemes use THEME_TOKENS. rule: dividers. chartNeutral: the plain chart
- * fill. menuLabel: the group headings on the dark side menu (Light). menuHeading: the group headings on the light side menu,
- * and on the Dark theme's menu.
- */
-export type SchemeSurfaces = Pick<ThemeTokens, 'paper' | 'well' | 'surface' | 'ink' | 'muted' | 'mutedWash' | 'controlBorder'> & {
-  rule: string;
-  chartNeutral: string;
-  menuLabel: string;
-  menuHeading: string;
-};
-
-/** Crimson: a warm off-white page with white cards in Light, charcoal surfaces in Dark, and pink menu headings. */
-export const SCHEME_SURFACES: Partial<Record<FixedAccentKey, Record<Theme, SchemeSurfaces>>> = {
-  crimson: {
-    light: {
-      paper: '#f5f2ed', well: '#f5f2ed', surface: '#ffffff', ink: '#202328', muted: '#5c6168', mutedWash: '#ebe6de',
-      controlBorder: '#857e74', rule: '#e4dfd8', chartNeutral: '#3a3f46', menuLabel: '#f6617e', menuHeading: '#5c6168',
-    },
-    dark: {
-      paper: '#17191d', well: '#1b1e22', surface: '#1f2227', ink: '#eef0f2', muted: '#a9aeb6', mutedWash: '#2b2f35',
-      controlBorder: '#747a83', rule: '#353940', chartNeutral: '#a9aeb6', menuLabel: '#f6617e', menuHeading: '#f6617e',
-    },
-  },
-};
-
-/** The fixed surfaces a scheme is shown on: its own where it has them, else the theme's. */
-export function surfacesFor(key: AccentKey, theme: Theme): ThemeTokens {
-  const own = key === 'organisation' ? undefined : SCHEME_SURFACES[key]?.[theme];
-  return { ...THEME_TOKENS[theme], ...(own ?? {}) };
-}
-
-/**
  * The light side menu of each scheme (the default; the dark menu is the scheme's own menu colour): the page colour with a
  * trace of the accent. Its text is ink and muted; its current item is the accent wash with deep text and an accent edge.
  * In the Dark theme it is a quiet dark, as the page is.
@@ -335,7 +306,7 @@ export const LIGHT_MENUS: Record<FixedAccentKey, Record<Theme, string>> = {
 };
 
 /** How much accent the light menu takes, by theme (the fixed values above were made the same way). */
-const LIGHT_MENU_TINT: Record<Theme, { base: string; share: number }> = { light: { base: '#ffffff', share: 0.04 }, dark: { base: '#0f1a1d', share: 0.05 } };
+const LIGHT_MENU_TINT: Record<Theme, { base: string; share: number }> = { light: { base: '#ffffff', share: 0.04 }, dark: { base: '#17191d', share: 0.05 } };
 
 function mixHex(a: string, b: string, t: number): string {
   const n = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -388,14 +359,14 @@ export function darkOrganisation(light: SchemeTokens): SchemeTokens {
 
 /**
  * The scheme to show. Until the person has chosen one, the installation default applies: the organisation colour when it
- * works, else Red. A saved choice of the organisation scheme falls back to Red when the colour is gone or cannot be used.
+ * works, else Crimson. A saved choice of the organisation scheme falls back to Crimson when the colour is gone or cannot be used.
  */
 export function schemeFor(prefs: Pick<Prefs, 'theme' | 'accent' | 'accentChosen'>, orgColour: string | null): { key: AccentKey; tokens: SchemeTokens } {
   const derived = orgColour ? deriveScheme(orgColour) : null;
   const org = derived && derived.ok ? derived.scheme : null;
-  const key: AccentKey = !prefs.accentChosen ? (org ? 'organisation' : 'red') : prefs.accent === 'organisation' && !org ? 'red' : prefs.accent;
+  const key: AccentKey = !prefs.accentChosen ? (org ? 'organisation' : DEFAULT_SCHEME) : prefs.accent === 'organisation' && !org ? DEFAULT_SCHEME : prefs.accent;
   if (key === 'organisation' && org) return { key, tokens: prefs.theme === 'dark' ? darkOrganisation(org) : org };
-  const fixedKey: FixedAccentKey = key === 'organisation' ? 'red' : key;
+  const fixedKey: FixedAccentKey = key === 'organisation' ? DEFAULT_SCHEME : key;
   return { key: fixedKey, tokens: ACCENTS[fixedKey][prefs.theme] };
 }
 
@@ -484,8 +455,8 @@ export function createPrefsSaver(put: (next: Prefs) => Promise<Prefs>, onChange:
   };
 }
 
-/** The hint under "Follow the organisation": the colour it shows, and why it is Red when it is (C117). */
+/** The hint under "Follow the organisation": the colour it shows, and why it is Crimson when it is (C117). */
 export function followHint(prefs: Pick<Prefs, 'theme'>, orgColour: string | null): string {
-  if (schemeFor({ theme: prefs.theme, accent: 'red', accentChosen: false }, orgColour).key === 'organisation') return "The organisation's colour.";
-  return orgColour ? "Red, as the organisation's colour cannot be used here." : 'Red, as the organisation has no colour of its own.';
+  if (schemeFor({ theme: prefs.theme, accent: DEFAULT_SCHEME, accentChosen: false }, orgColour).key === 'organisation') return "The organisation's colour.";
+  return orgColour ? "Crimson, as the organisation's colour cannot be used here." : 'Crimson, as the organisation has no colour of its own.';
 }

@@ -21,6 +21,8 @@ The screenshots come from the guide's own copy of Kainow, running on its own dat
 
 Kainow sends at most one sign-in code a minute to each person, so a run that signs the same person in twice waits a minute in between.
 
+The sample project is hidden in every picture except `sample-card` and `sample-tour`, which need the person's 30 days in it to be still open.
+
 Look at every new image before committing it: no error message, no empty page that should have content, only dummy names.
 
 ## Keeping the guide current

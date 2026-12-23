@@ -36,6 +36,8 @@ import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { OrganisationUsageView } from './AiUsage.tsx';
+import type { SettingRow } from '../ui/settingRows.ts';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -257,39 +259,31 @@ function ModelsCurrent({ models, reload }: { models: ModelView[]; reload: () => 
 
 const EMPTY_ORG_FORM: OrgForm = { rate: '', monthly: '', dailyMode: 'not_applied', daily: '', userMode: 'not_applied', user: '', ceilingMode: 'not_applied', ceiling: '', maySetLimits: false, mayManageConnections: false, attempts: '3', timeout: '120', concurrency: '2', reason: '' };
 
-/** The values a box shows. Before anything is saved it says so. */
-function LimitsCurrent({ part, settings }: { part: LimitsPart; settings: OrgSettings | null }) {
-  if (!settings) return <p className="meta">Nothing is saved yet. Until it is, every AI request is refused.</p>;
+/** The values a box shows, each pressed to change it; none before the first save, when the whole form is filled in once. */
+function limitsRows(part: LimitsPart, settings: OrgSettings): SettingRow[] {
+  const yes = (b: boolean) => (b ? 'Yes' : 'No');
   if (part === 'spending') {
     const user = settings.userMonthly;
-    return (
-      <dl className="facts">
-        <div><dt>Exchange rate</dt><dd>MYR {trimDecimal(settings.myrPerUsd)} for 1 USD</dd></div>
-        <div><dt>Monthly limit</dt><dd>{settings.monthlyLimitMyr === null ? 'No allowance: every request is refused' : formatMyr(settings.monthlyLimitMyr)}</dd></div>
-        <div><dt>Daily limit</dt><dd>{settings.daily.mode === 'not_applied' ? 'No daily cap' : settings.daily.limitMyr === null ? 'No allowance on any day' : formatMyr(settings.daily.limitMyr)}</dd></div>
-        <div><dt>Each person, per month</dt><dd>{user.mode === 'not_applied' ? 'No limit per person' : user.limitMyr === null ? 'No personal allowance' : formatMyr(user.limitMyr)}</dd></div>
-        <div><dt>Ceiling on a project’s monthly limit</dt><dd>{settings.projectCeiling.mode === 'not_applied' ? 'No ceiling' : formatMyr(settings.projectCeiling.limitMyr)}</dd></div>
-      </dl>
-    );
+    // The limits are checked against each other, so they are changed together.
+    return [
+      { key: 'rate', label: 'Exchange rate', value: `MYR ${trimDecimal(settings.myrPerUsd)} for 1 USD` },
+      { key: 'monthly', group: 'limits', label: 'Monthly limit', value: settings.monthlyLimitMyr === null ? 'No allowance: every request is refused' : formatMyr(settings.monthlyLimitMyr) },
+      { key: 'daily', group: 'limits', label: 'Daily limit', value: settings.daily.mode === 'not_applied' ? 'No daily cap' : settings.daily.limitMyr === null ? 'No allowance on any day' : formatMyr(settings.daily.limitMyr) },
+      { key: 'user', group: 'limits', label: 'Each person, per month', value: user.mode === 'not_applied' ? 'No limit per person' : user.limitMyr === null ? 'No personal allowance' : formatMyr(user.limitMyr) },
+      { key: 'ceiling', group: 'limits', label: 'Ceiling on a project’s monthly limit', value: settings.projectCeiling.mode === 'not_applied' ? 'No ceiling' : formatMyr(settings.projectCeiling.limitMyr) },
+    ];
   }
   if (part === 'places') {
-    return (
-      <dl className="facts">
-        <div><dt>AI requests at once</dt><dd>{settings.concurrency}</dd></div>
-        <div><dt>Attempts for one request</dt><dd>{settings.maxAttempts}</dd></div>
-        <div><dt>Seconds to wait for an answer</dt><dd>{settings.timeoutSeconds}</dd></div>
-      </dl>
-    );
+    return [
+      { key: 'concurrency', label: 'AI requests at once', value: String(settings.concurrency) },
+      { key: 'attempts', label: 'Attempts for one request', value: String(settings.maxAttempts) },
+      { key: 'timeout', label: 'Seconds to wait for an answer', value: String(settings.timeoutSeconds) },
+    ];
   }
-  return (
-    <>
-      <dl className="facts">
-        <div><dt>Projects may set AI limits</dt><dd>{settings.projectsMaySetLimits ? 'Yes' : 'No'}</dd></div>
-        <div><dt>Projects may manage AI connections</dt><dd>{settings.projectsMayManageConnections ? 'Yes' : 'No'}</dd></div>
-      </dl>
-      <p className="meta">Each model’s data terms (what the provider keeps and whether it trains on it) are shown with the model under Approved models.</p>
-    </>
-  );
+  return [
+    { key: 'maySetLimits', label: 'Projects may set AI limits', value: yes(settings.projectsMaySetLimits) },
+    { key: 'mayManageConnections', label: 'Projects may manage AI connections', value: yes(settings.projectsMayManageConnections) },
+  ];
 }
 
 function LimitsFirst() {
@@ -326,46 +320,66 @@ function LimitsForm({ part, settings, onSaved, onCancel }: { part: LimitsPart; s
       {!settings && <Notice tone="warning" live={false}>No limits are saved yet, so every AI request is refused. Save the exchange rate and the spending limits here first.</Notice>}
       {part === 'spending' && (
         <>
+<SettingField name="rate">
           <label>
             MYR for 1 USD
             <input required inputMode="decimal" value={form.rate} onChange={text('rate')} />
             <span className="hint">One exchange rate for every model. Entries already reserved keep the rate they were reserved at.</span>
           </label>
+</SettingField>
+<SettingField name="monthly">
           <label>
             Monthly limit in MYR
             <input inputMode="decimal" value={form.monthly} onChange={text('monthly')} />
             <span className="hint">Resets at the start of each calendar month, UTC+8. Blank means no AI allowance at all: every request is refused. It never means unlimited.</span>
           </label>
+</SettingField>
+<SettingField name="daily">
           <Rule legend="Daily limit" name="org-daily" mode={form.dailyMode} value={form.daily} onMode={(m) => set({ dailyMode: m })} onValue={(v) => set({ daily: v })} none="No daily cap, only the monthly limit applies" hint="Blank means no allowance on any day." />
+
+</SettingField><SettingField name="user">
           <Rule legend="Limit for each person, per month" name="org-user" mode={form.userMode} value={form.user} onMode={(m) => set({ userMode: m })} onValue={(v) => set({ user: v })} none="No limit per person, only the organisation limits apply" hint="Each person has this amount every month, counted separately. Blank means no personal allowance." />
+
+</SettingField><SettingField name="ceiling">
           <Rule legend="Ceiling on a project’s monthly limit" name="org-ceiling" mode={form.ceilingMode} value={form.ceiling} onMode={(m) => set({ ceilingMode: m })} onValue={(v) => set({ ceiling: v })} none="No ceiling" hint="A project that sets its own limit cannot set a monthly limit above this." />
-        </>
+
+</SettingField>        </>
       )}
       {part === 'places' && (
         <fieldset>
           <legend>Attempts, waiting and requests at once</legend>
+<SettingField name="attempts">
           <label>
             Attempts for one request
             <input required inputMode="numeric" value={form.attempts} onChange={text('attempts')} />
             <span className="hint">Bounds {boundsText(BOUNDS.maxAttempts)}. A project may only choose a lower number.</span>
           </label>
+</SettingField>
+<SettingField name="timeout">
           <label>
             Seconds to wait for an answer
             <input required inputMode="numeric" value={form.timeout} onChange={text('timeout')} />
             <span className="hint">Bounds {boundsText(BOUNDS.timeoutSeconds)}. A project may only choose a lower number.</span>
           </label>
+</SettingField>
+<SettingField name="concurrency">
           <label>
             AI requests at once
             <input required inputMode="numeric" value={form.concurrency} onChange={text('concurrency')} />
             <span className="hint">Bounds {boundsText(BOUNDS.concurrency)}. Applies to the whole organisation.</span>
           </label>
+</SettingField>
         </fieldset>
       )}
       {part === 'policy' && (
         <fieldset>
           <legend>What projects may do themselves</legend>
+<SettingField name="maySetLimits">
           <label className="check"><input type="checkbox" checked={form.maySetLimits} onChange={(e) => set({ maySetLimits: e.target.checked })} />Projects may set AI limits</label>
+</SettingField>
+<SettingField name="mayManageConnections">
           <label className="check"><input type="checkbox" checked={form.mayManageConnections} onChange={(e) => set({ mayManageConnections: e.target.checked })} />Projects may manage AI connections</label>
+</SettingField>
           <span className="hint">Turning one off keeps what projects already set. They stay in force, but only an Administrator can change them.</span>
         </fieldset>
       )}
@@ -511,8 +525,12 @@ export function AiAdmin({ initialTab = 'models' }: { initialTab?: 'models' | 'li
   const limitsItem = (key: LimitsPart, title: string): SettingsPageItem => ({
     key,
     title,
-    current: spend ? <LimitsCurrent part={key} settings={settings} /> : <p className="loading" role="status">Loading</p>,
-    form: (close) => (spend && limitsFirst(key, settings !== null) ? <LimitsFirst /> : spend ? <LimitsForm part={key} settings={settings} onSaved={() => { load(); close(); }} onCancel={close} /> : null),
+    rows: settings ? limitsRows(key, settings) : undefined,
+    current: !spend ? <p className="loading" role="status">Loading</p>
+      : !settings ? <p className="meta">Nothing is saved yet. Until it is, every AI request is refused.</p>
+      : key === 'policy' ? <p className="meta">Each model’s data terms (what the provider keeps and whether it trains on it) are shown with the model under Approved models.</p>
+      : undefined,
+    form: (close, saved) => (spend && limitsFirst(key, settings !== null) ? <LimitsFirst /> : spend ? <LimitsForm part={key} settings={settings} onSaved={() => { load(); saved(); }} onCancel={close} /> : null),
   });
 
   const items: SettingsPageItem[] = [

@@ -18,14 +18,16 @@ const browser = await chromium.launch(channel ? { channel } : {});
 const sessions = {};
 
 /** A page signed in as `who` (a key of PEOPLE), or signed out when `who` is null. */
-async function pageAs(who, views) {
+async function pageAs(who, views, sample = false) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' });
   if (who) {
     sessions[who] ??= await signIn(PEOPLE[who].email);
     const [name, ...value] = sessions[who].cookie.split('=');
     await context.addCookies([{ name, value: value.join('='), url: base }]);
     // The guide shows Kainow as a newcomer sees it: Light, the default scheme and the default views.
-    await sessions[who].api('PUT', '/me/preferences', { theme: 'light', accent: 'red', accentChosen: false, ...(views ? { views } : {}) });
+    await sessions[who].api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false, ...(views ? { views } : {}) });
+    // The sample project shows only in its own pictures: most readers' 30 days are over.
+    await sessions[who].api('POST', sample ? '/sample/restore' : '/sample/remove');
   }
   const page = await context.newPage();
   return page;
@@ -96,6 +98,13 @@ const SHOTS = {
     await open(page, '#/settings');
     return page;
   },
+  'setting-edit': async () => {
+    const page = await pageAs('admin');
+    await open(page, '#/access-settings', 'Access, exports and record keeping');
+    await page.click('[data-opener="rules/grantMaxDays"]');
+    await scrollToHeading(page, 'Settings');
+    return page;
+  },
   projects: simple('pm', '#/projects', 'Library refurbishment'),
   'new-project': async () => {
     const page = await pageAs('pm');
@@ -134,6 +143,21 @@ const SHOTS = {
   people: simple('pm', project('people'), 'Omar Owner'),
   resources: simple('pm', project('resources'), 'Book trolley'),
   outputs: simple('pm', project('outputs'), 'Library floor plan, draft 2'),
+  'sample-card': async () => {
+    const page = await pageAs('mei', undefined, true);
+    await open(page, '#/projects', 'Sample project: Library refurbishment');
+    return page;
+  },
+  'sample-tour': async () => {
+    const page = await pageAs('mei', undefined, true);
+    await open(page, '#/sample?tour=1', 'Step 1 of 8');
+    const title = page.getByText('Step 3 of 8');
+    for (let i = 0; i < 10 && !(await title.isVisible()); i++) {
+      await page.getByRole('button', { name: /^(Next|Skip this step)$/ }).click();
+      await page.waitForTimeout(1200);
+    }
+    return page;
+  },
   'project-settings': simple('pm', project('settings'), 'Library refurbishment'),
   'parent-grid': simple('pm', () => `#/projects/${seed.parentId}/grid`, 'North branch'),
   leadership: simple('sponsor', '#/leadership', 'Library refurbishment'),

@@ -1,3 +1,5 @@
+import { type SampleChange, type SampleRoute, isTrial, samplePath } from './sample.ts';
+
 export class ApiError extends Error {
   readonly status: number;
   /** The parsed body of the refusal, when the server sent one (a 409 may carry the current copy). */
@@ -135,6 +137,28 @@ function startRestartWatch(): void {
   retry();
 }
 
+// --- The sample project (D193): while one of its pages is open, requests go to the person's own copy ---
+let sampleRoute: SampleRoute = null;
+export function setSampleRoute(route: SampleRoute): void {
+  // A read shared before belongs to the other project, or to another of the sample's people.
+  if (route?.projectId !== sampleRoute?.projectId || route?.role !== sampleRoute?.role) forgetSharedReads();
+  sampleRoute = route;
+}
+/** Whether the page on screen is the sample's: it has no contracts and never runs AI, so its pages do not ask about them. */
+export const inSample = (): boolean => sampleRoute !== null;
+export type SampleEvent = { change: SampleChange } | { code: string; message: string };
+const sampleListeners = new Set<(e: SampleEvent) => void>();
+/** Called when a change went through in the sample, and when the sample refused with a code. Returns the unsubscribe. */
+export function onSample(cb: (e: SampleEvent) => void): () => void {
+  sampleListeners.add(cb);
+  return () => {
+    sampleListeners.delete(cb);
+  };
+}
+const tellSample = (e: SampleEvent): void => {
+  for (const cb of [...sampleListeners]) cb(e);
+};
+
 /** Sends a request and gives back the server's answer, whatever it says. */
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   if (method !== 'GET') forgetSharedReads();
@@ -188,7 +212,17 @@ async function read<T>(path: string, res: Response): Promise<T> {
   return data as T;
 }
 
-const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => read<T>(path, await send(method, path, body));
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const to = samplePath(sampleRoute, path);
+  try {
+    const data = await read<T>(path, await send(method, to, body));
+    if (method !== 'GET' && to !== path && !isTrial(path, body)) tellSample({ change: { method, path, body, data } });
+    return data;
+  } catch (e) {
+    if (to !== path && e instanceof ApiError && e.code) tellSample({ code: e.code, message: e.message });
+    throw e;
+  }
+}
 
 /**
  * Two reads of the same address (with the same query) already on their way share one request: on Home the side menu and
@@ -219,20 +253,22 @@ function sharedGet<T>(path: string): Promise<T> {
 
 export const api = {
   get: <T>(path: string) => sharedGet<T>(path),
+  /** What surrounds a page of the sample project reads about the person themself (D193); everywhere else the same as `get`. */
+  own: async <T>(path: string): Promise<T> => (sampleRoute ? read<T>(path, await send('GET', path)) : sharedGet<T>(path)),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
-  originalUrl: (sourceId: string, versionNo: number) => `${BASE}/notes/${sourceId}/versions/${versionNo}/original`,
+  originalUrl: (sourceId: string, versionNo: number): string => api.url(`/notes/${sourceId}/versions/${versionNo}/original`),
   /** Sends a file as the request body itself, with its own type (a logo). */
   upload: <T>(path: string, file: Blob) => request<T>('PUT', path, file),
   /** Sends a form and gives back the file the server makes from it. */
   postForFile: async (path: string, form: FormData): Promise<Blob> => {
-    const res = await send('POST', path, form);
+    const res = await send('POST', samplePath(sampleRoute, path), form);
     return res.ok ? res.blob() : read<never>(path, res);
   },
   /** The address of a server path for an <img> or <link>. */
-  url: (path: string) => BASE + path,
+  url: (path: string): string => BASE + samplePath(sampleRoute, path),
 };
 
 export interface User {
