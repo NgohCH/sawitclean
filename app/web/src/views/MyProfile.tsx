@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { todayUtc8 } from '../changes.ts';
 import { resetLabel, resetPrefs, type Prefs } from '../prefs.ts';
@@ -19,7 +19,7 @@ type Row<T> = T & { key: number };
 const keyed = <T,>(rows: T[]): Row<T>[] => rows.map((r, key) => ({ ...r, key }));
 
 /** My profile (D134): who the person is, their department, their projects and roles now and before, and how Kainow looks for them. */
-export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = false }: {
+export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = false, sample }: {
   prefs: Prefs;
   /** False until the saved preferences have loaded: saving then would overwrite them with defaults. */
   ready: boolean;
@@ -29,6 +29,8 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
   orgColour: string | null;
   /** An external partner has no department (spec 4.2): none is shown or offered. */
   outside?: boolean;
+  /** Brings the sample project back after it was removed (D193). */
+  sample?: ReactNode;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,14 +89,15 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
             {
               key: 'department',
               title: 'Department',
-              current: <p className="meta">{departmentName(profile.department)}</p>,
-              form: (close) => (
+              rows: [{ key: 'department', label: 'Department', value: departmentName(profile.department) }],
+              form: (close, saved) => (
                 <DepartmentForm
                   held={profile.department}
                   label="Your department"
                   save={async (departmentId) => {
                     const r = await api.put<{ department: PersonDepartment | null }>('/me/department', { departmentId });
                     setProfile({ ...profile, department: r.department });
+                    saved();
                   }}
                   onDone={close}
                 />
@@ -103,6 +106,7 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
           ]}
         />
       )}
+      {sample}
       {/* Email choices and away dates (U12): moved here from the Notifications page, which links to this section. */}
       <section aria-labelledby="my-notifications" className="settings-area" id="notifications">
         <h2 id="my-notifications" tabIndex={-1}>Notifications</h2>
@@ -114,7 +118,7 @@ export function MyProfile({ prefs, ready, failed, onPrefs, orgColour, outside = 
           <p className="hint">These choices change only how Kainow looks for you. They are saved as you make them.</p>
           {failed && !ready && <Notice tone="error">Your saved preferences have not loaded, so they cannot be changed now. Reload the page to try again.</Notice>}
           <fieldset className="plain-fieldset" disabled={!ready}>
-            <div className="stack">
+            <div className="stack appearance">
               <AppearanceChoice prefs={prefs} orgColour={orgColour} save={save} name="my-profile" />
               {/* D179: on by default. The keys only move between pages; none acts on a record. */}
               <label className="check">

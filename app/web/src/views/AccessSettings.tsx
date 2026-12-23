@@ -9,6 +9,7 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -109,7 +110,7 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
         const b = data.bounds[r.key];
         const id = `access-${r.key}`;
         return (
-          <div key={r.key} className="stack">
+          <SettingField key={r.key} name={r.key}><div className="stack">
             <label htmlFor={id}>{r.label}</label>
             <div className="inline-form">
               <input id={id} type="number" inputMode="numeric" step={1} min={b.min} max={b.max} required value={Number.isNaN(form[r.key]) ? '' : form[r.key]} aria-describedby={`${id}-info`} onChange={(e) => set(r.key, e.target.value === '' ? NaN : Number(e.target.value))} />
@@ -118,9 +119,10 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
             <p id={`${id}-info`} className="hint">
               In force: {plural(data.settings[r.key], r.unit.replace(/s$/, ''))} · Default: {data.defaults[r.key]} · Allowed: {b.min}–{b.max}. {r.hint}
             </p>
-          </div>
+          </div></SettingField>
         );
       })}
+<SettingField name="analyticsExportAllowed">
       <div className="stack">
         <label className="check">
           <input type="checkbox" checked={form.analyticsExportAllowed} onChange={(e) => set('analyticsExportAllowed', e.target.checked)} />
@@ -128,7 +130,9 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
         </label>
         <p className="hint">In force: {onOff(data.settings.analyticsExportAllowed)} · Default: {onOff(data.defaults.analyticsExportAllowed)}</p>
       </div>
+</SettingField>
 
+<SettingField name="projectExportsAllowed">
       <div className="stack">
         <label className="check">
           <input type="checkbox" checked={!!form.projectExportsAllowed} onChange={(e) => set('projectExportsAllowed', e.target.checked)} />
@@ -136,6 +140,7 @@ function AccessForm({ data, onSaved }: { data: Loaded; onSaved: () => void }) {
         </label>
         <p className="hint">In force: {onOff(!!data.settings.projectExportsAllowed)} · Default: {onOff(!!data.defaults.projectExportsAllowed)}. When off, nobody can export a project's records or work lists as a file. Even when on, each person must be able to read the project and hold one of the roles the project allows to export.</p>
       </div>
+</SettingField>
 
       {archiveChanged && (
         <section aria-labelledby="archive-preview" aria-live="polite">
@@ -297,15 +302,17 @@ export function AccessSettings() {
           {
             key: 'rules',
             title: 'Access, exports and record keeping',
-            current: (
-              <ul className="plain">
-                {ACCESS_ROWS.map((r) => (
-                  <li key={r.key}>{r.label}: {plural(s[r.key], r.unit.replace(/s$/, ''))}</li>
-                ))}
-                <li>Analytics export allowed: {onOff(s.analyticsExportAllowed)}</li>
-                <li>Project exports allowed: {onOff(!!s.projectExportsAllowed)}</li>
-              </ul>
-            ),
+            rows: [
+              ...ACCESS_ROWS.map((r) => ({
+                key: r.key,
+                label: r.label,
+                value: plural(s[r.key], r.unit.replace(/s$/, '')),
+                // The default grant length may not be above the maximum.
+                group: r.key === 'grantDefaultDays' || r.key === 'grantMaxDays' ? 'grants' : undefined,
+              })),
+              { key: 'analyticsExportAllowed', label: 'Analytics export allowed', value: onOff(s.analyticsExportAllowed) },
+              { key: 'projectExportsAllowed', label: 'Project exports allowed', value: onOff(!!s.projectExportsAllowed) },
+            ],
             form: (close) => (
               <AccessForm
                 data={data}
@@ -340,9 +347,10 @@ export function AccessSettings() {
                 {
                   key: 'outside',
                   title: 'External partners',
+                  rows: [{ key: 'outside', label: 'External partners', value: outside ? 'Allowed' : 'Not allowed' }],
                   current: (
-                    <p>
-                      External partners are <strong>{outside ? 'allowed' : 'not allowed'}</strong>. {outside ? 'People at addresses outside your approved domains can be invited to a project.' : 'An invitation to an address outside your approved domains is refused.'} Sign-in for them is set up on the <a href="#/settings/sign-in">Sign-in page</a>.
+                    <p className="meta">
+                      {outside ? 'People at addresses outside your approved domains can be invited to a project.' : 'An invitation to an address outside your approved domains is refused.'} Sign-in for them is set up on the <a href="#/settings/sign-in">Sign-in page</a>.
                     </p>
                   ),
                   form: (close: () => void) => (

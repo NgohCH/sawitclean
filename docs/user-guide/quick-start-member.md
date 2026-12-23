@@ -4,7 +4,7 @@
 
 A Member does the work. You receive tasks, move them along, say when something is stuck, and add what you know to the project's discussion. You do not need to authorise anything: that is the Owner's or a Sponsor's job.
 
-If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first.
+If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as a Member: start a task, post a message and answer a question. Nothing you do there is real.
 
 ## 1. Accept your invitation and sign in
 

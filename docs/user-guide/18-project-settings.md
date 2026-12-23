@@ -22,7 +22,7 @@ Below it, under **Settings**, one box per group:
 6. **Finance**: shown only to the Project Manager, Deputies, the Owner, Sponsors and the Administrator.
 7. **Contract management**: shown only while the organisation's contract register is On.
 
-Each box summarises its values. Choose **Change…** to edit it, or **Details…** when you may only look; **Close** folds it again. A read-only box says why, for example "The Administrator has not allowed projects to change this setting."
+Each box lists its values. Choose a value marked **Edit** to change it where it stands, then **Save**; **Close** leaves it as it was. Values that affect each other, such as **Day counting** and **Working weekdays**, open together. **Holidays** and **Stages** are lists, so they open with **Change…**. When you may only look, the values are plain text and **Details…** shows more. A read-only box says why, for example "The Administrator has not allowed projects to change this setting."
 
 ## Who may change what
 

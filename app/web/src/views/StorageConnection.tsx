@@ -6,6 +6,8 @@ import {
 } from '../storage.ts';
 import { ReasonAction, type SettingsView, errText } from './storageUi.tsx';
 import { byDisplayName } from '../person.ts';
+import type { SettingRow } from '../ui/settingRows.ts';
+import { SettingField, useSettingShown } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -28,6 +30,7 @@ function PermissionsPanel({ lookup }: { lookup: boolean }) {
 
 /** Tenant, application, directory lookup and scheduled checks, with the permissions the Microsoft administrator grants. */
 export function ConnectionForm({ view, reload, setNotice, close }: { view: SettingsView; reload: () => void; setNotice: (s: string | null) => void; close: () => void }) {
+  const shown = useSettingShown();
   const s = view.settings;
   const [tenantId, setTenantId] = useState(s.tenantId ?? '');
   const [clientId, setClientId] = useState(s.clientId ?? '');
@@ -62,16 +65,21 @@ export function ConnectionForm({ view, reload, setNotice, close }: { view: Setti
 
   return (
     <div className="stack">
-      <PermissionsPanel lookup={s.directoryLookup} />
+      {shown('tenantId', 'clientId', 'lookup') && <PermissionsPanel lookup={s.directoryLookup} />}
       <form className="stack" onSubmit={save} aria-label="Connection settings">
+<SettingField name="tenantId">
         <label>
           Tenant ID
           <input value={tenantId} maxLength={100} autoComplete="off" onChange={(e) => setTenantId(e.target.value)} />
         </label>
+</SettingField>
+<SettingField name="clientId">
         <label>
           Application (client) ID
           <input value={clientId} maxLength={100} autoComplete="off" onChange={(e) => setClientId(e.target.value)} />
         </label>
+</SettingField>
+<SettingField name="lookup">
         <div className="stack">
           <label className="check">
             <input type="checkbox" checked={lookup} onChange={(e) => { setLookup(e.target.checked); setConfirmed(false); }} />
@@ -85,6 +93,8 @@ export function ConnectionForm({ view, reload, setNotice, close }: { view: Setti
             </label>
           )}
         </div>
+</SettingField>
+<SettingField name="scheduled">
         <div className="stack">
           <label className="check">
             <input type="checkbox" checked={scheduled} onChange={(e) => setScheduled(e.target.checked)} />
@@ -92,6 +102,7 @@ export function ConnectionForm({ view, reload, setNotice, close }: { view: Setti
           </label>
           <p className="hint">Currently {onOff(s.scheduledChecks)}. Kainow checks the connection, the destinations and who can open the source area every day.</p>
         </div>
+</SettingField>
         <label>
           Reason for the change
           <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -237,11 +248,17 @@ export function FormatsForm({ view, reload, setNotice, close }: { view: Settings
 
   return (
     <form className="stack" onSubmit={save} aria-label="Formats and project choices">
-      {group('Approved input formats (files people add as sources)', ['txt', 'md', 'docx', 'pdf'], input, setInput)}
-      {group('Approved output formats (files Kainow generates)', ['md', 'docx', 'pdf', 'csv'], output, setOutput)}
+      <SettingField name="input">{group('Approved input formats (files people add as sources)', ['txt', 'md', 'docx', 'pdf'], input, setInput)}</SettingField>
+      <SettingField name="output">{group('Approved output formats (files Kainow generates)', ['md', 'docx', 'pdf', 'csv'], output, setOutput)}</SettingField>
+<SettingField name="change">
       <label className="check"><input type="checkbox" checked={change} onChange={(e) => setChange(e.target.checked)} />Projects may change formats</label>
+</SettingField>
+<SettingField name="choose">
       <label className="check"><input type="checkbox" checked={choose} onChange={(e) => setChoose(e.target.checked)} />Projects may choose their output destination</label>
+</SettingField>
+<SettingField name="roles">
       <label className="check"><input type="checkbox" checked={roles} onChange={(e) => setRoles(e.target.checked)} />Projects may set who can export</label>
+</SettingField>
       <p className="hint">When a switch is off, only an Administrator can change that setting for a project.</p>
       <label>
         Reason for the change
@@ -256,19 +273,18 @@ export function FormatsForm({ view, reload, setNotice, close }: { view: Settings
   );
 }
 
-/** What is saved about formats, for the box's current value. */
-export function FormatsCurrent({ view }: { view: SettingsView }) {
+/** What is saved about formats, a value each. */
+export function formatRows(view: SettingsView): SettingRow[] {
   const s = view.settings;
   const names = (l: string[]) => (l.length === 0 ? 'None' : l.map((f) => FORMAT_LABELS[f] ?? f).join(', '));
-  return (
-    <dl className="facts">
-      <div><dt>Input formats</dt><dd>{names(s.approvedInputFormats)}</dd></div>
-      <div><dt>Output formats</dt><dd>{names(s.approvedOutputFormats)}</dd></div>
-      <div><dt>Projects may change formats</dt><dd>{s.projectsMayChangeFormats ? 'Yes' : 'No'}</dd></div>
-      <div><dt>Projects may choose their output destination</dt><dd>{s.projectsMayChooseDestination ? 'Yes' : 'No'}</dd></div>
-      <div><dt>Projects may set who can export</dt><dd>{s.projectsMaySetExportRoles ? 'Yes' : 'No'}</dd></div>
-    </dl>
-  );
+  const yes = (b: boolean) => (b ? 'Yes' : 'No');
+  return [
+    { key: 'input', label: 'Input formats', value: names(s.approvedInputFormats) },
+    { key: 'output', label: 'Output formats', value: names(s.approvedOutputFormats) },
+    { key: 'change', label: 'Projects may change formats', value: yes(s.projectsMayChangeFormats) },
+    { key: 'choose', label: 'Projects may choose their output destination', value: yes(s.projectsMayChooseDestination) },
+    { key: 'roles', label: 'Projects may set who can export', value: yes(s.projectsMaySetExportRoles) },
+  ];
 }
 
 interface AdminRow {

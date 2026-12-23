@@ -302,15 +302,16 @@ const STEPS = [
     await menuLink(page, 'Home');
     await page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 }).waitFor();
     await page.getByRole('region', { name: 'Your figures' }).locator('a.stat-tile').first().waitFor();
-    // A chart, then the same numbers as a table, and back.
+    // A chart opens as a table (D194); then the same numbers as a chart, and back.
     const chart = page.getByRole('region', { name: 'Charts' }).locator('.chart').first();
     await chart.waitFor();
-    const toggle = chart.getByRole('button', { name: 'Show as a table' });
-    await toggle.click();
     await chart.locator('table').waitFor();
     await notSideways(page);
-    await toggle.click();
+    await chart.getByRole('button', { name: 'Show as a chart' }).click();
     await chart.locator('table').waitFor({ state: 'detached' });
+    await notSideways(page);
+    await chart.getByRole('button', { name: 'Show as a table' }).click();
+    await chart.locator('table').waitFor();
     // The Needs you list, with its "All n ›" link to the full page.
     const lists = page.getByRole('region', { name: 'Lists' });
     await lists.getByRole('heading', { name: 'Needs you', level: 3, exact: true }).waitFor();

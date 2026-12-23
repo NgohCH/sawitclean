@@ -168,7 +168,7 @@ describe('migration 0027 (history, deletion, quarantine)', { skip: SKIP_NO_DB },
     for (const table of ['tasks', 'decisions', 'questions', 'risks']) {
       const cols = (
         await pool.query(
-          `SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND column_name IN ('deleted_at','deleted_by','delete_reason','held_case_id')`,
+          `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name IN ('deleted_at','deleted_by','delete_reason','held_case_id')`,
           [table],
         )
       ).rows.map((r) => r.column_name as string);

@@ -6,6 +6,7 @@ import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Box } from '../ui/Box.tsx';
@@ -89,6 +90,7 @@ function ApprovalForm({ policy, impact, onSaved }: { policy: OrgPolicy; impact: 
   const unchanged = policy.required === required && policy.projectsMayOverride === override;
   return (
     <form className="stack" onSubmit={save} aria-label="Approval count">
+<SettingField name="required">
       <label>
         Approvals needed
         <select value={required} onChange={(e) => setRequired(Number(e.target.value))}>
@@ -97,10 +99,13 @@ function ApprovalForm({ policy, impact, onSaved }: { policy: OrgPolicy; impact: 
           ))}
         </select>
       </label>
+</SettingField>
+<SettingField name="projectsMayOverride">
       <label className="check">
         <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
         Let a project's Owners and Sponsors set their own count
       </label>
+</SettingField>
       <PendingChoice pending={impact} value={pending} onChange={setPending} />
       <label>
         Reason for the change
@@ -160,11 +165,10 @@ export function ApprovalSettings() {
           {
             key: 'count',
             title: 'Approval count',
-            current: (
-              <p>
-                {policy.required} {policy.required === 1 ? 'approval' : 'approvals'} needed. Projects {policy.projectsMayOverride ? 'may' : 'may not'} set their own count.
-              </p>
-            ),
+            rows: [
+              { key: 'required', label: 'Approvals needed', value: String(policy.required) },
+              { key: 'projectsMayOverride', label: 'Projects may set their own count', value: policy.projectsMayOverride ? 'Yes' : 'No' },
+            ],
             form: (close) => (
               <ApprovalForm
                 policy={policy}
@@ -211,10 +215,6 @@ export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsStat
   if (!policy) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <>
-      <p>
-        Changes in this project need {policy.effective} {policy.effective === 1 ? 'approval' : 'approvals'}
-        {policy.own === null ? ', as set for the organisation.' : ', as set for this project.'}
-      </p>
       {error && <Notice tone="error">{error}</Notice>}
       <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {policy.history.length > 0 && (

@@ -1,6 +1,7 @@
 /** The side menu (spec 6.1, D128): which groups and items a person sees, and which item a page belongs to. */
 
 import type { PersonalProject } from '../dashboard.ts';
+import { SAMPLE_HREF } from '../sample.ts';
 import { homeProjects } from './home.ts';
 import { SETTINGS_CATALOGUE } from './settings.ts';
 
@@ -45,6 +46,8 @@ export interface MenuContext {
   setupGuide?: boolean;
   /** The person's current projects (menuProjects); left out, or none, and the group is not shown. */
   projects?: { items: MenuItem[]; more: boolean };
+  /** The person has the sample project in their view (D193). */
+  sample?: boolean;
 }
 
 /** Sent on window after a project is created, duplicated or changes, so the menu reads its list of projects again. */
@@ -94,9 +97,11 @@ export function sideMenuGroups(ctx: MenuContext): MenuGroup[] {
     },
     {
       heading: 'Your projects',
-      items: ctx.projects && ctx.projects.items.length > 0
-        ? [...ctx.projects.items, ...(ctx.projects.more ? [{ href: '#/projects', text: 'All projects', unmarked: true as const }] : [])]
-        : [],
+      items: pick([
+        ...(ctx.projects?.items ?? []),
+        ctx.projects?.more === true && { href: '#/projects', text: 'All projects', unmarked: true },
+        ctx.sample === true && { href: SAMPLE_HREF, text: 'Sample project', note: 'Tutorial' },
+      ]),
     },
     {
       heading: 'Organisation',
@@ -133,7 +138,7 @@ export const SETTINGS_GROUPS: { heading: string; items: { href: string; text: st
 const SETTINGS_PAGES = new Set([
   'settings', 'organisation', 'people', 'departments', 'domains', 'leadership-grants', 'approvals', 'notifications-settings',
   'access-settings', 'contract-admin', 'task-settings', 'resources-admin', 'report-types', 'stage-templates', 'ai', 'ai/usage', 'deliveries', 'storage', 'go-live',
-  'escalated-feedback', 'settings/sign-in',
+  'escalated-feedback', 'settings/sign-in', 'settings/sample-project',
 ]);
 
 const OWN_ITEMS = new Set(['setup-guide', 'my-tasks', 'reviews', 'projects', 'leadership', 'my-ai-usage', 'resource-catalogue', 'contracts', 'admin/operations', 'admin/analytics']);

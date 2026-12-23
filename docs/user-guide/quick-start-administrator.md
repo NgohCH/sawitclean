@@ -6,7 +6,7 @@ The Enterprise Administrator sets Kainow up for the organisation and keeps it ru
 
 Being an Administrator does **not** let you read inside projects. You can see a project's header and its People tab, and appoint some roles, but its notes, discussion and records are visible to you only if you also hold a role in it.
 
-If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Installing the server is described in the installation guide (`INSTALL.md` in the Kainow repository); this page starts once it is installed. Whoever installs Kainow works through the pre-flight checklist (`PREFLIGHT.md`, next to `INSTALL.md`) with you: it lists what must be ready on install day, what must be done within 14 days and what is needed before go-live.
+If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), on a project you may read in full, unlike your organisation's own projects. Nothing you do there is real. Installing the server is described in the installation guide (`INSTALL.md` in the Kainow repository); this page starts once it is installed. Whoever installs Kainow works through the pre-flight checklist (`PREFLIGHT.md`, next to `INSTALL.md`) with you: it lists what must be ready on install day, what must be done within 14 days and what is needed before go-live.
 
 ## 1. Accept the setup link and register the organisation
 
@@ -38,7 +38,7 @@ Under **Also needed before the checklist closes** it lists what it cannot close 
 
 ![The Settings hub: boxes grouped under Organisation and people, Work rules, Connections and Running Kainow](images/settings-hub.png)
 
-**Settings** in the side menu opens the hub. Each box shows a setting's current values and a state: **Set up**, **Needs attention**, **Failing**, **Not in use** or **Could not check**. Choose a box to open its page: **At a glance** first, then each setting with a **Change…** button. Most changes ask for a reason, and every change is recorded with the old and new values.
+**Settings** in the side menu opens the hub. Each box shows a setting's current values and a state: **Set up**, **Needs attention**, **Failing**, **Not in use** or **Could not check**. Choose a box to open its page: **At a glance** first, then the settings; choose a value marked **Edit** to change it where it stands. Most changes ask for a reason, and every change is recorded with the old and new values.
 
 The four groups:
 

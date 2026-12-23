@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type ProjectSummary } from '../api.ts';
 import { ABOUT_HREF } from '../about.ts';
 import type { Branding } from '../branding.ts';
+import { SAMPLE_HREF } from '../sample.ts';
 import type { PersonalDashboard } from '../dashboard.ts';
 import { homeQuery } from '../dashboard.ts';
 import { DEFAULT_PREFS } from '../prefs.ts';
@@ -40,11 +41,11 @@ function useMenuData(hash: string): MenuData {
     // Only the latest read is shown. A read is not dropped when the page changes meanwhile (a new project opens at once).
     const mine = ++latest.current;
     // Which projects are sub-projects of which parent comes from the Projects list (D144): without it the menu lists all.
-    const family = api.get<{ projects: ProjectSummary[] }>('/projects').then(
+    const family = api.own<{ projects: ProjectSummary[] }>('/projects').then(
       (r): ProjectFamily => new Map(r.projects.map((p) => [p.id, { parentId: p.parent?.id ?? null }])),
       (): ProjectFamily => new Map(),
     );
-    Promise.all([api.get<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`), family]).then(
+    Promise.all([api.own<PersonalDashboard>(`/dashboard/me?${homeQuery(DEFAULT_PREFS.home, false)}`), family]).then(
       ([d, f]) => mine === latest.current && setData({ reviewCount: reviewItems(d.needsYou).length, needsYouCount: d.needsYou.length, projects: menuProjects(d.projects, f) }),
       () => undefined,
     );
@@ -107,6 +108,7 @@ export function AppShell({
   onSignOut,
   onSignOutEverywhere,
   navKeys = true,
+  inSample = false,
   children,
 }: {
   hash: string;
@@ -117,12 +119,16 @@ export function AppShell({
   onSignOutEverywhere: () => void;
   /** The navigation keys and the Go to box (D179): on unless turned off on My profile. */
   navKeys?: boolean;
+  /** The page is one of the sample project's (D193): its item is the current one. */
+  inSample?: boolean;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = useMenuData(hash);
   const projectHrefs = menu.projects.items.flatMap((i) => (i.href ? [i.href] : []));
-  const spend = useSpend(hash, access.isAdmin);
+  // What is around a page of the sample is about the person's own work: search looks there, and no project's spending shows.
+  const around = inSample ? '#/' : hash;
+  const spend = useSpend(around, access.isAdmin);
   const [personOpen, setPersonOpen] = useState(false);
   const behind = pageInert(personOpen, useNarrow());
 
@@ -157,7 +163,7 @@ export function AppShell({
         Skip to content
       </a>
       <TopBar
-        hash={hash}
+        hash={around}
         branding={branding}
         menuId={MENU_ID}
         menuOpen={menuOpen}
@@ -177,7 +183,7 @@ export function AppShell({
       <SideMenu
         id={MENU_ID}
         groups={groups}
-        current={currentMenuHref(hash, projectHrefs)}
+        current={inSample ? SAMPLE_HREF : currentMenuHref(hash, projectHrefs)}
         open={menuOpen}
         inert={behind}
       />

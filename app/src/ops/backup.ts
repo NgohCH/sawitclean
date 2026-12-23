@@ -15,6 +15,7 @@ import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
 import { runningVersion } from '../common/version';
+import { SAMPLE_SCHEMA } from '../sample/area';
 import {
   type FailureCode,
   OPS_FAILURES,
@@ -206,7 +207,7 @@ type SpaceGuard = (() => boolean) | null;
 async function writeDump(deps: BackupDeps, snapshot: string, key: BackupKey, tmp: string, low: SpaceGuard): Promise<Written> {
   // The backup folder is on the database disk and already below the floor + 2 GB: nothing is written at all.
   if (low?.()) throw new OpsFailure('no_space');
-  const child = deps.tools.dump(['--format=custom', `--snapshot=${snapshot}`, '--no-owner']);
+  const child = deps.tools.dump(['--format=custom', `--snapshot=${snapshot}`, '--no-owner', `--exclude-schema=${SAMPLE_SCHEMA}`]);
   const exited = exitOf(child);
   child.stderr?.resume(); // never printed: it can name hosts and databases
   const plain = sha256Stream();

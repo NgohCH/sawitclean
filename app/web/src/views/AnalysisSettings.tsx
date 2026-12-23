@@ -21,6 +21,8 @@ import {
 } from '../analysisSettings.ts';
 import { formatWhen } from '../format.ts';
 import { Box } from '../ui/Box.tsx';
+import type { SettingRow } from '../ui/settingRows.ts';
+import { SettingField, useSettingShown } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -53,12 +55,12 @@ function useSavedNotice() {
 }
 
 /** What the Automatic analysis setting shows now: the sentence for the organisation's values and who may change them. Reloads when `version` changes. */
-export function OrganisationAnalysisCurrent({ version = 0 }: { version?: number }) {
+export function OrganisationAnalysisCurrent({ version = 0, onLoaded }: { version?: number; onLoaded?: (v: OrgAnalysisView) => void }) {
   const [view, setView] = useState<OrgAnalysisView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    getOrganisationAnalysis().then(setView, (e) => setError(errText(e)));
-  }, [version]);
+    getOrganisationAnalysis().then((v) => { setView(v); onLoaded?.(v); }, (e) => setError(errText(e)));
+  }, [version, onLoaded]);
   if (!view) return error ? <Notice tone="error">{error}</Notice> : <p className="loading">Loading</p>;
   return (
     <>
@@ -67,6 +69,18 @@ export function OrganisationAnalysisCurrent({ version = 0 }: { version?: number 
   );
 }
 
+const GROUP = 'automatic';
+/** Whether analysis runs by itself and how long it waits belong together (the wait matters only while it does). */
+const analysisRows = (v: Pick<OrgAnalysisView, 'automatic' | 'quietMinutes'>, readOnly = false): SettingRow[] => [
+  { key: 'automatic', group: GROUP, readOnly, label: 'Analyse discussions automatically', value: v.automatic ? 'On' : 'Off' },
+  { key: 'quiet', group: GROUP, readOnly, label: 'Quiet period', value: `${v.quietMinutes} minutes` },
+];
+export const organisationAnalysisRows = (v: OrgAnalysisView): SettingRow[] => [
+  ...analysisRows(v),
+  { key: 'projectsMayChange', label: 'Projects may change automatic analysis', value: v.projectsMayChange ? 'Yes' : 'No' },
+];
+export const projectAnalysisRows = (v: ProjectAnalysisView): SettingRow[] => analysisRows(v, projectReadOnlyMessage(v) !== null);
+
 /** Administration → Organisation: the organisation's values and the delegation switch. Enterprise Administrator only. `bare` leaves the heading to the settings box around it. */
 export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?: boolean; onSaved?: () => void } = {}) {
   const [view, setView] = useState<OrgAnalysisView | null>(null);
@@ -74,6 +88,7 @@ export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?:
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const saved = useSavedNotice();
+  const shown = useSettingShown();
 
   const show = useCallback((v: OrgAnalysisView) => {
     setView(v);
@@ -108,25 +123,31 @@ export function OrganisationAnalysisSettings({ bare = false, onSaved }: { bare?:
     <form className="stack" onSubmit={save} aria-label="Automatic analysis for the organisation">
       {!bare && <h2>Automatic analysis</h2>}
       {!bare && <p className="meta">{explanationSentence(view)} Projects use this unless you let them set their own. Changes never reprocess past messages.</p>}
-      <fieldset className="stack settings-group">
+      {shown('automatic', 'quiet') && (      <fieldset className="stack settings-group">
         <legend>Organisation values</legend>
+<SettingField name="automatic">
         <label className="check">
           <input type="checkbox" checked={draft.automatic} onChange={(e) => setDraft({ ...draft, automatic: e.target.checked })} /> Analyse discussions automatically
         </label>
+</SettingField>
+<SettingField name="quiet">
         <label>
           Quiet period in minutes
           <input inputMode="numeric" value={draft.quietText} aria-invalid={quiet ? true : undefined} aria-describedby={quiet ? 'quiet-error quiet-hint' : 'quiet-hint'} onChange={(e) => setDraft({ ...draft, quietText: e.target.value })} />
           <span id="quiet-hint" className="hint">A whole number of minutes from 5 to 30. Analysis starts after this long without new messages.</span>
           {quiet && <span id="quiet-error" role="alert" className="field-error">{quiet}</span>}
         </label>
+</SettingField>
         <p className="meta">Fixed in this version: at most 2 automatic analyses per thread in any rolling 20 minutes.</p>
-      </fieldset>
-      <fieldset className="stack settings-group">
+      </fieldset>)}
+      {shown('projectsMayChange') && (      <fieldset className="stack settings-group">
         <legend>What projects may change for themselves</legend>
+<SettingField name="projectsMayChange">
         <label className="check">
           <input type="checkbox" checked={draft.projectsMayChange} onChange={(e) => setDraft({ ...draft, projectsMayChange: e.target.checked })} /> Projects may change automatic analysis
         </label>
-      </fieldset>
+</SettingField>
+      </fieldset>)}
       <Box as="div" className="stack">
         <label>
           Reason for the change
@@ -226,6 +247,7 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
         <form className="stack" onSubmit={save}>
           <fieldset className="stack settings-group">
             <legend>This project</legend>
+<SettingField name="automatic">
             <div className="setting">
               <label className="check">
                 <input type="checkbox" checked={draft.automatic} disabled={draft.automaticBack} onChange={(e) => setDraft({ ...draft, automatic: e.target.checked })} /> Analyse discussions automatically
@@ -237,6 +259,8 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
                 </Button>
               )}
             </div>
+</SettingField>
+<SettingField name="quiet">
             <div className="setting">
               <label>
                 Quiet period in minutes
@@ -251,6 +275,7 @@ export function ProjectAnalysisSettings({ projectId, bare = false, onSaved }: { 
                 </Button>
               )}
             </div>
+</SettingField>
           </fieldset>
           <Box as="div" className="stack">
             <label>

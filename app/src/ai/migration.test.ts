@@ -93,7 +93,7 @@ describe('migration 0028 (AI configuration)', { skip: SKIP_NO_DB }, () => {
   }
 
   test('the settings row moves its model and prices into a withdrawn catalogue entry', async () => {
-    const cols = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'ai_spend_settings'`);
+    const cols = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ai_spend_settings'`);
     const names = cols.rows.map((r) => r.column_name);
     for (const gone of ['model_id', 'input_usd_per_million_micro', 'cached_input_usd_per_million_micro', 'output_usd_per_million_micro']) {
       assert.ok(!names.includes(gone), `${gone} dropped`);

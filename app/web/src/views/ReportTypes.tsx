@@ -98,7 +98,7 @@ export function ReportTypes() {
       header: 'Action',
       cell: (t) =>
         t.status === 'active' ? (
-          <div className="stack">
+          <div className="row-actions">
             <RenameForm t={t} onDone={done} />
             <ReasonAction
               label={`Retire ${t.name}`}

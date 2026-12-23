@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { type ContractSettings, type ContractSettingsView, daysText, offWarning, parseDaysList, reasonProblem } from '../contracts.ts';
 import type { SettingsPageItem } from '../ui/SettingsPage.tsx';
+import { SettingField } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
@@ -64,6 +65,7 @@ function RegisterForm({ data, onSaved }: { data: ContractSettingsView; onSaved: 
 
   return (
     <form className="stack" onSubmit={submit} aria-label="Contract register settings">
+<SettingField name="enabled">
       <fieldset>
         <legend>Contract register</legend>
         <label className="check">
@@ -76,26 +78,35 @@ function RegisterForm({ data, onSaved }: { data: ContractSettingsView; onSaved: 
         </label>
         <p className="hint">When Off, the Contracts menu item, the report page and every contract page are hidden and no reminders are sent. Contracts, groups and history are kept.</p>
       </fieldset>
+</SettingField>
+<SettingField name="obligationDays">
       <label>
         Obligation reminder days
         <input value={obligation} onChange={(e) => setObligation(e.target.value)} aria-describedby="cr-obl-hint" required />
       </label>
       <p id="cr-obl-hint" className="hint">Days before an obligation is due. 1 to 3 different numbers from 1 to 365, for example 30, 7, 1. Default {daysText(data.defaults.obligationDays)}.</p>
+</SettingField>
+<SettingField name="noticeDays">
       <label>
         Notice and expiry reminder days
         <input value={notice} onChange={(e) => setNotice(e.target.value)} aria-describedby="cr-not-hint" required />
       </label>
       <p id="cr-not-hint" className="hint">Days before a notice deadline or the end date. 1 to 3 different numbers from 1 to 365. Default {daysText(data.defaults.noticeDays)}.</p>
+</SettingField>
+<SettingField name="expiringDays">
       <label>
         Expiring window (days)
         <input type="number" inputMode="numeric" min={7} max={365} step={1} value={expiring} onChange={(e) => setExpiring(e.target.value)} aria-describedby="cr-exp-hint" required />
       </label>
       <p id="cr-exp-hint" className="hint">A contract ending within this many days shows as Expiring. 7 to 365. Default {data.defaults.expiringDays}.</p>
+</SettingField>
+<SettingField name="overdueHandlerDays">
       <label>
         Overdue days before handlers are told
         <input type="number" inputMode="numeric" min={1} max={60} step={1} value={overdue} onChange={(e) => setOverdue(e.target.value)} aria-describedby="cr-ovr-hint" required />
       </label>
       <p id="cr-ovr-hint" className="hint">1 to 60. Default {data.defaults.overdueHandlerDays}.</p>
+</SettingField>
       <label>
         Reason for the change
         <textarea required rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -151,20 +162,14 @@ export function useContractRegisterItem(onSaved: (text: string) => void): Settin
   return {
     key: 'contracts',
     title: 'Contract register',
-    current: (
-      <>
-        <p>
-          The contract register is <strong>{s.enabled ? 'On' : 'Off'}</strong>.
-          {s.enabled && <> <a href="#/contract-admin">Set up categories and groups</a></>}
-        </p>
-        <ul className="plain">
-          <li>Obligation reminder days: {daysText(s.obligationDays)}</li>
-          <li>Notice and expiry reminder days: {daysText(s.noticeDays)}</li>
-          <li>Expiring window: {s.expiringDays} days</li>
-          <li>Overdue days before handlers are told: {s.overdueHandlerDays}</li>
-        </ul>
-      </>
-    ),
+    rows: [
+      { key: 'enabled', label: 'Contract register', value: s.enabled ? 'On' : 'Off' },
+      { key: 'obligationDays', label: 'Obligation reminder days', value: daysText(s.obligationDays) },
+      { key: 'noticeDays', label: 'Notice and expiry reminder days', value: daysText(s.noticeDays) },
+      { key: 'expiringDays', label: 'Expiring window', value: `${s.expiringDays} days` },
+      { key: 'overdueHandlerDays', label: 'Overdue days before handlers are told', value: String(s.overdueHandlerDays) },
+    ],
+    current: s.enabled ? <p className="link-list"><a href="#/contract-admin">Set up categories and groups</a></p> : undefined,
     form: (close) => (
       <RegisterForm
         data={data}

@@ -13,6 +13,7 @@ import { runMigrations } from '../db/migrate';
 import { TEST_APP_PASSWORD, asAppRole, resetPublicSchema, testDatabaseUrl } from './db';
 import { ensureAppRole } from '../db/app-role';
 import { CaptureSender, FakeClock, testEnv } from './fakes';
+import { buildSampleArea } from '../sample/area';
 import { seedOrganisation } from './projects';
 
 export interface Reply {
@@ -97,7 +98,7 @@ async function send(base: string, method: string, path: string, body: unknown, h
  * (the upgrade test restores a reference database and migrates it first).
  */
 /** Ending a meeting does nothing unless a test gives a hook, or an analysis queue (then the real hook requests the final draft). */
-export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; idleMinutes?: number; existingDatabase?: boolean } = {}): Promise<TestApp> {
+export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; idleMinutes?: number; existingDatabase?: boolean; /** Builds the sample project's area (D193), about five seconds. */ sample?: boolean } = {}): Promise<TestApp> {
   const sender = new CaptureSender();
   const clock = new FakeClock(startAt);
   const config = loadConfig({ ...testEnv(testDatabaseUrl() as string), ...(opts.protectedKeyFile ? { KAINOW_PROTECTED_KEY_FILE: opts.protectedKeyFile } : {}), ...(opts.trustProxy ? { TRUST_PROXY: String(opts.trustProxy) } : {}) });
@@ -112,6 +113,7 @@ export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opt
   // D170: the app under test logs in as kainow_app, as api does in production, so every HTTP test also proves the app
   // needs no more than that account's rights. `pool` stays the owning superuser, for setting up and checking data.
   await ensureAppRole(pool, TEST_APP_PASSWORD);
+  if (opts.sample) await buildSampleArea(pool, config.databaseUrl, config.migrationsDir);
   config.databaseUrl = asAppRole(config.databaseUrl);
   const appPool = new Pool({ connectionString: config.databaseUrl });
   const app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, extractionQueue: { enqueue: async () => undefined }, emailNudge: opts.emailNudge ?? { nudge: async () => undefined }, meetingEndHook: opts.meetingEndHook ?? (opts.analysisQueue ? undefined : NO_MEETING_END_HOOK), automaticAnalysis: opts.automaticAnalysis, analysisQueue: opts.analysisQueue ?? { enqueue: async () => undefined }, assistQueue: opts.assistQueue ?? { enqueue: async () => undefined }, storageConnectors: opts.storageConnectors, fanOutNudge: opts.fanOutNudge ?? { nudge: async () => undefined }, oidcIssuers: opts.oidcIssuers });

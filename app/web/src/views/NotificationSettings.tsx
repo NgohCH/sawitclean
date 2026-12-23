@@ -10,6 +10,8 @@ import {
 import { Holidays } from './Holidays.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
 import { PreviewList } from './PreviewList.tsx';
+import type { SettingRow } from '../ui/settingRows.ts';
+import { SettingField, useSettingShown } from '../ui/SettingField.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { dayLabel } from '../dashboard.ts';
@@ -77,6 +79,7 @@ function Setting({ source, children, back }: { source?: Source; children: ReactN
 
 /** The form for the organisation's settings (Administrator) or one project's (Project Manager, Owner, Sponsor). */
 export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: string; onSaved?: () => void }) {
+  const shown = useSettingShown();
   const scope = projectId ? 'project' : 'organisation';
   const base = projectId ? `/projects/${projectId}/notification-settings` : '/notification-settings';
   const [view, setView] = useState<(OrgView | ProjectView) | null>(null);
@@ -186,6 +189,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
 
   const calendar = can('calendar') ? (
     <>
+<SettingField name="dayCounting">
       <Setting source={source('dayCounting')} back={backButton('dayCounting')}>
         <label>
           Day counting
@@ -195,6 +199,8 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
           </select>
         </label>
       </Setting>
+</SettingField>
+<SettingField name="weekdays">
       <Setting source={source('weekdays')} back={backButton('weekdays')}>
         <fieldset disabled={off('weekdays')}>
           <legend>Working weekdays</legend>
@@ -212,6 +218,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
           </div>
         </fieldset>
       </Setting>
+</SettingField>
     </>
   ) : (
     readOnly('calendar', [
@@ -222,6 +229,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
 
   const timings = can('timings') ? (
     <>
+<SettingField name="leadDays">
       <Setting source={source('leadDays')} back={backButton('leadDays')}>
         <label>
           Reminder days before the due date
@@ -229,12 +237,15 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
           <span id="lead-hint" className="hint">One to three whole numbers, 1–30, separated by commas. For example: 7, 1</span>
         </label>
       </Setting>
+</SettingField>
+<SettingField name="escalationDays">
       <Setting source={source('escalationDays')} back={backButton('escalationDays')}>
         <label>
           Escalation delay in days after the due date
           <input type="number" min={1} max={10} value={draft.escalation} disabled={off('escalationDays')} onChange={(e) => edit({ escalation: e.target.value })} />
         </label>
       </Setting>
+</SettingField>
     </>
   ) : (
     readOnly('timings', [
@@ -246,46 +257,55 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
   return (
     <form className="stack" onSubmit={showPreview} aria-label={proj ? 'Notification settings for this project' : 'Notification settings for the organisation'}>
       {error && <Notice tone="error">{error}</Notice>}
-      <Box className="settings-fieldset-box">
+      {shown('dayCounting', 'weekdays') && (<Box className="settings-fieldset-box">
         <fieldset className="stack">
           <legend>Calendar</legend>
           {calendar}
         </fieldset>
-      </Box>
-      <Box className="settings-fieldset-box">
+      </Box>)}
+      {shown('leadDays', 'escalationDays') && (<Box className="settings-fieldset-box">
         <fieldset className="stack">
           <legend>Reminders and escalation</legend>
           {timings}
         </fieldset>
-      </Box>
+      </Box>)}
       {!proj && (
         <>
-          <Box className="settings-fieldset-box">
+          {shown('sweep') && (<Box className="settings-fieldset-box">
             <fieldset className="stack">
               <legend>Checking for due dates</legend>
               {'noticesFrom' in view && view.noticesFrom && <p className="meta">{noticesStartLine(view.noticesFrom)}</p>}
+<SettingField name="sweep">
               <label>
                 Sweep interval in minutes
                 <input type="number" min={5} max={60} value={draft.sweep} onChange={(e) => edit({ sweep: e.target.value })} />
                 <span className="hint">How often Kainow looks for notices to send, 5–60 minutes.</span>
               </label>
+</SettingField>
             </fieldset>
-          </Box>
-          <Box className="settings-fieldset-box">
+          </Box>)}
+          {shown('mayCalendar', 'mayTimings', 'mayDigest') && (<Box className="settings-fieldset-box">
             <fieldset className="stack">
               <legend>What projects may change for themselves</legend>
+<SettingField name="mayCalendar">
               <label className="check"><input type="checkbox" checked={draft.mayCalendar} onChange={(e) => edit({ mayCalendar: e.target.checked })} /> The calendar (day counting, weekdays and holidays)</label>
+</SettingField>
+<SettingField name="mayTimings">
               <label className="check"><input type="checkbox" checked={draft.mayTimings} onChange={(e) => edit({ mayTimings: e.target.checked })} /> Reminder days and the escalation delay</label>
+</SettingField>
+<SettingField name="mayDigest">
               <label className="check"><input type="checkbox" checked={draft.mayDigest} onChange={(e) => edit({ mayDigest: e.target.checked })} /> The action-item email schedule</label>
+</SettingField>
             </fieldset>
-          </Box>
+          </Box>)}
         </>
       )}
-      {proj && (
+      {proj && shown('digest') && (
         <Box className="settings-fieldset-box">
           <fieldset className="stack">
             <legend>Action-item email schedule</legend>
             {can('digest') ? (
+<SettingField name="digest">
               <>
                 <label className="check"><input type="checkbox" checked={draft.digestEnabled} onChange={(e) => edit({ digestEnabled: e.target.checked })} /> Send the action-item email on a schedule</label>
                 {draft.digestEnabled && (
@@ -312,6 +332,7 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
                   </>
                 )}
               </>
+</SettingField>
             ) : (
               readOnly('digest', [['Action-item email schedule', digestText(proj.digest), undefined]])
             )}
@@ -346,6 +367,17 @@ export function NotificationSettingsForm({ projectId, onSaved }: { projectId?: s
       <History rows={view.history} />
     </form>
   );
+}
+
+/** The values of the calendar and the timings, a row each. How days are counted decides what the weekdays mean, so they go together. */
+export function noticeRows(v: Current & Partial<Pick<ProjectView, 'sources' | 'canEdit'>>): SettingRow[] {
+  const look = (g: Group) => (v.canEdit ? !v.canEdit[g] : false);
+  return [
+    { key: 'dayCounting', group: 'calendar', readOnly: look('calendar'), label: 'Day counting', value: v.dayCounting === 'working' ? 'Working Days' : 'Calendar Days' },
+    { key: 'weekdays', group: 'calendar', readOnly: look('calendar'), label: 'Working weekdays', value: dayList(v.weekdays) },
+    { key: 'leadDays', readOnly: look('timings'), label: 'Reminder days before the due date', value: leadDaysText(v.leadDays) },
+    { key: 'escalationDays', readOnly: look('timings'), label: 'Escalation delay after the due date', value: plural(v.escalationDays, 'day') },
+  ];
 }
 
 interface HolidayRow { id: string; date: string; name: string; removedAt: string | null }
@@ -399,12 +431,16 @@ export function NotificationsSettings() {
           {
             key: 'rules',
             title: 'Calendar, reminders and what projects may change',
-            current: view ? (
-              <p>
-                {view.dayCounting === 'working' ? 'Working Days' : 'Calendar Days'}; reminders {leadDaysText(view.leadDays)} before the due date; escalation after {view.escalationDays} {view.escalationDays === 1 ? 'day' : 'days'}.
-              </p>
-            ) : <p className="loading">Loading</p>,
-            form: () => <NotificationSettingsForm onSaved={load} />,
+            readOnly: !view,
+            rows: view ? [
+              ...noticeRows(view),
+              { key: 'sweep', label: 'Checking for due dates', value: `Every ${view.sweepMinutes} minutes` },
+              { key: 'mayCalendar', label: 'Projects may change the calendar', value: view.projectsMayChangeCalendar ? 'Yes' : 'No' },
+              { key: 'mayTimings', label: 'Projects may change reminder days and the escalation delay', value: view.projectsMayChangeTimings ? 'Yes' : 'No' },
+              { key: 'mayDigest', label: 'Projects may change the action-item email schedule', value: view.projectsMayChangeDigest ? 'Yes' : 'No' },
+            ] : undefined,
+            current: view ? undefined : <p className="loading">Loading</p>,
+            form: (_close, saved) => <NotificationSettingsForm onSaved={() => { load(); saved(); }} />,
           },
           {
             key: 'holidays',

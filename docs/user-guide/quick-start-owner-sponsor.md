@@ -4,7 +4,7 @@
 
 The Owner and the Sponsors hold the project's authority. Only you can turn a proposal into an authorised record, approve a change to approved work, accept a risk, or close the project. A project has at most one Owner and may have several Sponsors; for approving, they have the same powers.
 
-If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first.
+If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as the Owner: authorise a proposal, approve new dates and approve an output. Nothing you do there is real.
 
 ## 1. Find what is waiting for you
 

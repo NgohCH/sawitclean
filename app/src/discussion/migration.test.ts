@@ -111,7 +111,7 @@ describe('migration 0024 (discussion)', { skip: SKIP_NO_DB }, () => {
     const { rows } = await pool.query(`SELECT a.mode, a.project_id FROM sources s JOIN audiences a ON a.id = s.audience_id WHERE s.id = $1`, [id]);
     assert.equal(rows[0].mode, 'project');
     assert.equal(rows[0].project_id, projectId);
-    const col = await pool.query(`SELECT is_nullable FROM information_schema.columns WHERE table_name = 'sources' AND column_name = 'audience_id'`);
+    const col = await pool.query(`SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sources' AND column_name = 'audience_id'`);
     assert.equal(col.rows[0].is_nullable, 'NO');
   });
 

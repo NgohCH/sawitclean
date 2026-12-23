@@ -16,7 +16,7 @@
 
 ## Your department
 
-Under **Settings**, **Department**, choose **Change…**, pick **Your department** from the organisation's list (or **None**), and choose **Save department**.
+Under **Settings**, choose **Department**, pick **Your department** from the organisation's list (or **None**), and choose **Save department**.
 
 Your department is for information only. It gives no access to any project. Only an Enterprise Administrator adds departments to the list, and an Administrator can also change yours. If your department is later retired, it still shows, marked "(retired)", until you choose another.
 
@@ -28,7 +28,7 @@ These choices change only how Kainow looks for you. Each one is saved as soon as
 
 | Choice | Options | Default |
 | --- | --- | --- |
-| **Colour scheme** | **Follow the organisation**, **Red**, **Teal**, **Blue**, **Plum**, **Slate** | Follow the organisation (Red if your organisation has no colour of its own, or one Kainow cannot use) |
+| **Colour scheme** | **Follow the organisation**, **Red**, **Teal**, **Blue**, **Plum**, **Slate**, **Crimson** | Follow the organisation (Crimson if your organisation has no colour of its own, or one Kainow cannot use) |
 | **Light or dark** | **Light**, **Dark** | Light |
 | **Tab style** | How a project's tabs look: **Boxes**, **Grey dividers**, **Tinted dividers** | Boxes |
 | **Side menu** | **Light**, or **Dark, in the scheme colour** | Light |
@@ -57,6 +57,10 @@ The keys only move between pages. None of them approves, completes or changes an
 
 - **Your Home page**: choose **Arrange my Home page** in the person menu, or **Arrange my page** on Home, to add, remove and move its boxes, charts and lists. See [Home and Needs you](03-home.md).
 - **Leadership card fields**: if you hold Leadership access, **Choose fields** on the Leadership page sets which summary fields it shows. Project name, Attention flags and Last refreshed can be moved but not hidden. **Reset to defaults** there resets the fields only.
+
+## The sample project
+
+If you removed the [sample project](05-projects.md#the-sample-project) from your view and your 30 days are not over, **Show the sample project again** is on this page. It comes back with a fresh copy and the days you have left; the count does not start again.
 
 ## Other personal settings
 

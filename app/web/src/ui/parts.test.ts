@@ -51,7 +51,9 @@ test('stylesheet: danger button is outlined, targets are 24px, small text is the
   assert.equal(d.color, 'var(--danger)');
   assert.equal(d['border-color'], 'var(--danger)');
   assert.ok(d.background === 'transparent' || d.background === 'none', 'danger has no fill');
-  assert.ok(parseInt(rule('.btn')['min-height'], 10) >= 24);
+  assert.equal(rule('.btn')['min-height'], 'var(--control-height)');
+  assert.ok(parseInt(css.match(/--control-height: (\d+)px;/)![1], 10) >= 24);
+  assert.match(css, /@media \(pointer: coarse\) \{ :root \{ --control-height: 40px; \} \}/, 'more room for fingers');
   assert.match(rule('.btn-small')['font-size'], /--text-small/);
 });
 
@@ -118,19 +120,29 @@ test('the detail layout is a main column and a 20rem panel, the panel first belo
   // The panel comes first in the page itself below 900 px (DetailLayout), never by CSS order (audit M1).
   assert.equal(mediaRule('@media (max-width: 899px) { .detail-layout', '.detail-layout')['grid-template-columns'], 'minmax(0, 1fr)');
   assert.ok(!/\.facts-panel\s*\{[^}]*\border:/.test(css), 'no CSS order on the facts panel');
-  assert.equal(rule('.facts-panel').background, 'var(--well)');
+  assert.equal(rule('.facts-panel').background, 'var(--surface)');
 });
 
 test('tile rows and box grids stretch to equal height', () => {
-  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(max(8rem, calc((100% - 4 * var(--space-3)) / 5)), 1fr))');
-  assert.equal(rule('.tile-row').gap, 'var(--space-3)');
+  assert.equal(rule('.tile-row')['grid-template-columns'], 'repeat(auto-fit, minmax(max(8rem, calc((100% - 4 * var(--gutter)) / 5)), 1fr))');
+  assert.equal(rule('.tile-row').gap, 'var(--gutter)');
   const shrink = rule('.stat-tile, .tile-row > *, .box-grid > .box');
   assert.equal(shrink['min-width'], '0');
   assert.equal(shrink['overflow-wrap'], 'anywhere');
   assert.equal(rule('.tile-row')['grid-auto-rows'], '1fr');
-  assert.equal(rule('.box-grid')['grid-template-columns'], 'repeat(auto-fit, minmax(16rem, 1fr))');
+  assert.equal(rule('.box-grid')['grid-template-columns'], 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))');
   assert.equal(rule('.box-grid')['align-items'], 'stretch');
   assert.equal(rule('.box-grid > .box').height, '100%');
+});
+
+test('boxes two up: one column, two from 1100 px, and a box with a table takes the whole row', () => {
+  assert.equal(rule('.box-grid.two-up')['grid-template-columns'], 'minmax(0, 1fr)');
+  assert.match(css, /@media \(min-width: 1100px\) \{\s*\.box-grid\.two-up \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\s*\.box-grid\.two-up > :is\(\.full, :only-child, :has\(\.data-table-wrap\)\) \{ grid-column: 1 \/ -1; \}/);
+});
+
+test('one gutter between boxes and tiles, twice the 12 px it was', () => {
+  for (const s of ['.tile-row', '.box-grid', '.stat-grid', '.trend-grid', '.setting-grid', '.home-band', '.project-cards']) assert.equal(rule(s).gap, 'var(--gutter)', s);
+  assert.equal(rule('.box').margin, '0 0 var(--gutter)');
 });
 
 test('the old .panel alias of .box is gone (Task 15)', () => {

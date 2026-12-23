@@ -21,6 +21,7 @@
     "bench-history": "node dist/quarantine/bench-cli.js",
     "bench-dashboards": "node dist/dashboards/bench-cli.js",
     "bench-ops": "node dist/ops/bench-cli.js",
+    "bench-sample": "node --expose-gc dist/sample/bench-cli.js",
     "bench-resources": "node dist/resources/bench-cli.js",
     "probe-assist": "node dist/assist/probe-assist-cli.js",
     "probe-storage": "node dist/storage/probe-storage-cli.js",

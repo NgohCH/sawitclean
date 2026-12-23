@@ -7,6 +7,7 @@ import { SettingsPage } from '../ui/SettingsPage.tsx';
 import { StatTile } from '../ui/StatTile.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
+import { SettingField, useSettingShown } from '../ui/SettingField.tsx';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -15,28 +16,21 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
 const STATE_MEANING: Record<string, Meaning> = { 'Set up': 'ok', 'Not set up': 'off', Failing: 'failing' };
 
 /**
- * A form that asks for a reason, runs one change, and shows the server's plain refusal if there is one. With `stayOpen`
- * it says "Saved." beside its own button and clears its reason, so the box stays open and what is typed in the other
- * forms of the box is kept (audit L27).
+ * A form that asks for a reason, runs one change, and shows the server's plain refusal if there is one. Each
+ * form has its own entry on the page (D192), so what is typed in one is never lost by saving another (audit L27).
  */
-function Reasoned({ label, submit, done, children, danger, stayOpen }: { label: string; submit: (reason: string) => Promise<unknown>; done: () => void; children?: ReactNode; danger?: boolean; stayOpen?: boolean }) {
+function Reasoned({ label, submit, done, children, danger }: { label: string; submit: (reason: string) => Promise<unknown>; done: () => void; children?: ReactNode; danger?: boolean }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [savedHere, setSavedHere] = useState(false);
   async function go(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setSavedHere(false);
     const p = reasonProblem(reason);
     if (p) return setError(p);
     setBusy(true);
     try {
       await submit(reason.trim());
-      if (stayOpen) {
-        setReason('');
-        setSavedHere(true);
-      }
       done();
     } catch (err) {
       setError(errText(err));
@@ -53,7 +47,6 @@ function Reasoned({ label, submit, done, children, danger, stayOpen }: { label: 
       </label>
       {error && <Notice tone="error">{error}</Notice>}
       <Button type="submit" variant={danger ? 'danger' : 'main'} disabled={busy}>{label}</Button>
-      {stayOpen && <StatusRegion>{savedHere && <Notice tone="success" live={false}>Saved.</Notice>}</StatusRegion>}
     </form>
   );
 }
@@ -99,8 +92,9 @@ function TestButton({ provider }: { provider: Provider }) {
   );
 }
 
-/** `saved` keeps the box open (its other forms keep what is typed in them); `removed` closes it. */
+/** Each part is opened by pressing its value; `saved` and `removed` both close it. */
 function MicrosoftForms({ v, saved, removed }: { v: SignInView['microsoft']; saved: () => void; removed: () => void }) {
+  const shown = useSettingShown();
   const [tenantId, setTenantId] = useState(v.tenantId ?? '');
   const [clientId, setClientId] = useState(v.clientId ?? '');
   const [other, setOther] = useState(v.acceptsOtherOrganisations);
@@ -108,14 +102,14 @@ function MicrosoftForms({ v, saved, removed }: { v: SignInView['microsoft']; sav
   const id = useId();
   return (
     <div className="stack">
-      <Reasoned
+      {shown('tenantId', 'clientId', 'other') && <Reasoned
         label="Save Microsoft details"
-        stayOpen
         done={saved}
         submit={(reason) => api.put('/admin/sign-in/microsoft', { tenantId: tenantId.trim(), clientId: clientId.trim(), acceptsOtherOrganisations: other, reason })}
       >
-        <label>Tenant ID<input value={tenantId} onChange={(e) => setTenantId(e.target.value)} required autoComplete="off" /></label>
-        <label>Application (client) ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label>
+        <SettingField name="tenantId"><label>Tenant ID<input value={tenantId} onChange={(e) => setTenantId(e.target.value)} required autoComplete="off" /></label></SettingField>
+        <SettingField name="clientId"><label>Application (client) ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label></SettingField>
+<SettingField name="other">
         <div className="stack">
           <label className="check">
             <input type="checkbox" checked={other} aria-describedby={`${id}-other`} onChange={(e) => setOther(e.target.checked)} />
@@ -125,38 +119,44 @@ function MicrosoftForms({ v, saved, removed }: { v: SignInView['microsoft']; sav
             Off: the registration may be single-tenant, and the Microsoft button serves your staff only; external partners use Google. On: the registration must accept "accounts in any organisational directory and personal Microsoft accounts", and the one Microsoft button serves staff and external partners alike.
           </p>
         </div>
-      </Reasoned>
-      <Reasoned label="Replace Microsoft secret" stayOpen done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/microsoft/secret', { clientSecret: secret, reason })}>
-        <label>
+</SettingField>
+      </Reasoned>}
+      {shown('secret') && <Reasoned label="Replace Microsoft secret" done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/microsoft/secret', { clientSecret: secret, reason })}>
+        <SettingField name="secret"><label>
           Client secret
           <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
-        </label>
+        </label></SettingField>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
-      </Reasoned>
+      </Reasoned>}
+      {shown('remove') && <>
       <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Microsoft sign-in" danger done={removed} submit={(reason) => api.delete('/admin/sign-in/microsoft', { reason })} />
+      </>}
     </div>
   );
 }
 
 function GoogleForms({ v, saved, removed }: { v: SignInView['google']; saved: () => void; removed: () => void }) {
+  const shown = useSettingShown();
   const [clientId, setClientId] = useState(v.clientId ?? '');
   const [secret, setSecret] = useState('');
   const id = useId();
   return (
     <div className="stack">
-      <Reasoned label="Save Google details" stayOpen done={saved} submit={(reason) => api.put('/admin/sign-in/google', { clientId: clientId.trim(), reason })}>
-        <label>Client ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label>
-      </Reasoned>
-      <Reasoned label="Replace Google secret" stayOpen done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/google/secret', { clientSecret: secret, reason })}>
-        <label>
+      {shown('clientId') && <Reasoned label="Save Google details" done={saved} submit={(reason) => api.put('/admin/sign-in/google', { clientId: clientId.trim(), reason })}>
+        <SettingField name="clientId"><label>Client ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} required autoComplete="off" /></label></SettingField>
+      </Reasoned>}
+      {shown('secret') && <Reasoned label="Replace Google secret" done={() => { setSecret(''); saved(); }} submit={(reason) => api.put('/admin/sign-in/google/secret', { clientSecret: secret, reason })}>
+        <SettingField name="secret"><label>
           Client secret
           <input type="password" autoComplete="new-password" required value={secret} onChange={(e) => setSecret(e.target.value)} aria-describedby={`${id}-secret`} />
-        </label>
+        </label></SettingField>
         <p id={`${id}-secret`} className="hint">The secret is stored encrypted and is never shown again. {v.hasSecret ? 'Typing a new one replaces the saved one.' : 'No secret is saved yet.'}</p>
-      </Reasoned>
+      </Reasoned>}
+      {shown('remove') && <>
       <Notice tone="warning" live={false}>Removing stops this sign-in method for everyone who uses it.</Notice>
       <Reasoned label="Remove Google sign-in" danger done={removed} submit={(reason) => api.delete('/admin/sign-in/google', { reason })} />
+      </>}
     </div>
   );
 }
@@ -245,47 +245,49 @@ export function SignInSettings({ hash }: { hash: string }) {
           {
             key: 'microsoft',
             title: 'Microsoft sign-in',
+            rows: [
+              { key: 'tenantId', group: 'application', label: 'Tenant ID', value: data.microsoft.tenantId ?? 'Not set' },
+              { key: 'clientId', group: 'application', label: 'Application (client) ID', value: data.microsoft.clientId ?? 'Not set' },
+              { key: 'other', group: 'application', label: 'Accepts other organisations', value: data.microsoft.acceptsOtherOrganisations ? 'On' : 'Off' },
+              { key: 'secret', label: 'Client secret', value: secretText(data.microsoft.hasSecret) },
+              ...(data.microsoft.clientId || data.microsoft.hasSecret ? [{ key: 'remove', label: 'Remove this sign-in method', value: '', verb: 'Remove' }] : []),
+            ],
             current: (
               <>
                 <p><StatusLabel meaning={STATE_MEANING[ms]} word={ms} /></p>
-                <ul className="plain">
-                  <li>Tenant ID: {data.microsoft.tenantId ?? 'Not set'}</li>
-                  <li>Application (client) ID: {data.microsoft.clientId ?? 'Not set'}</li>
-                  <li>Client secret: {secretText(data.microsoft.hasSecret)}</li>
-                  <li>Accepts other organisations: {data.microsoft.acceptsOtherOrganisations ? 'On' : 'Off'}</li>
-                </ul>
                 <RedirectAddress address={data.microsoft.redirectUri} />
                 <TestButton provider="microsoft" />
               </>
             ),
-            form: (close) => <MicrosoftForms v={data.microsoft} saved={saved} removed={() => { saved(); close(); }} />,
+            form: (_close, ok) => <MicrosoftForms v={data.microsoft} saved={() => { saved(); ok(); }} removed={() => { saved(); ok('Removed.'); }} />,
           },
           {
             key: 'google',
             title: 'Google sign-in',
+            rows: [
+              { key: 'clientId', label: 'Client ID', value: data.google.clientId ?? 'Not set' },
+              { key: 'secret', label: 'Client secret', value: secretText(data.google.hasSecret) },
+              ...(data.google.clientId || data.google.hasSecret ? [{ key: 'remove', label: 'Remove this sign-in method', value: '', verb: 'Remove' }] : []),
+            ],
             current: (
               <>
                 <p><StatusLabel meaning={STATE_MEANING[g]} word={g} /></p>
-                <ul className="plain">
-                  <li>Client ID: {data.google.clientId ?? 'Not set'}</li>
-                  <li>Client secret: {secretText(data.google.hasSecret)}</li>
-                </ul>
                 <RedirectAddress address={data.google.redirectUri} />
                 <TestButton provider="google" />
               </>
             ),
-            form: (close) => <GoogleForms v={data.google} saved={saved} removed={() => { saved(); close(); }} />,
+            form: (_close, ok) => <GoogleForms v={data.google} saved={() => { saved(); ok(); }} removed={() => { saved(); ok('Removed.'); }} />,
           },
           {
             key: 'codes',
             title: 'Everyday emailed codes',
+            rows: [{ key: 'codes', label: 'Everyday sign-in with emailed codes', value: data.emailCodesEveryday ? 'On' : 'Off' }],
             current: (
-              <p>
-                Everyday sign-in with emailed codes is <strong>{data.emailCodesEveryday ? 'On' : 'Off'}</strong>.
-                {data.emailCodesEveryday ? ' Turn it Off once Microsoft sign-in works for you.' : ' Codes still work for setup and recovery only.'}
+              <p className="meta">
+                {data.emailCodesEveryday ? 'Turn it Off once Microsoft sign-in works for you.' : 'Codes still work for setup and recovery only.'}
               </p>
             ),
-            form: (close) => <CodesForm v={data} microsoftSetUp={ms === 'Set up'} done={() => { saved(); close(); }} />,
+            form: (_close, ok) => <CodesForm v={data} microsoftSetUp={ms === 'Set up'} done={() => { saved(); ok(); }} />,
           },
         ]}
       />

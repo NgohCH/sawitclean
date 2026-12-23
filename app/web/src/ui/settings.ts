@@ -6,7 +6,9 @@ export type SettingKey =
   | 'resources' | 'reportTypes' | 'stageTemplates' | 'ai' | 'emailDelivery' | 'storage' | 'operations' | 'goLive'
   | 'escalatedFeedback' | 'securityReview'
   /** D173: a link only; the server sends no summary for it. */
-  | 'setupGuide';
+  | 'setupGuide'
+  /** D193, likewise a link only. */
+  | 'sampleProject';
 
 export type SettingState = 'ok' | 'attention' | 'failing' | 'off' | 'unknown';
 
@@ -37,6 +39,7 @@ export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'reminders', group: 'Work rules', title: 'Reminders and email', purpose: 'When Kainow reminds people and which emails it sends.', href: '#/notifications-settings' },
   { key: 'access', group: 'Work rules', title: 'Access and records', purpose: 'When closed projects are archived, how long grants and invitations last, exports, and external partners.', href: '#/access-settings' },
   { key: 'taskSettings', group: 'Work rules', title: 'Task settings', purpose: 'Hours in a working day for estimates, and the size of an import.', href: '#/task-settings' },
+  { key: 'sampleProject', group: 'Work rules', title: 'Sample project', purpose: 'Whether everyone from the organisation can try Kainow on a sample project for their first 30 days.', href: '#/settings/sample-project' },
   { key: 'signIn', group: 'Work rules', title: 'Sign-in', purpose: 'Microsoft and Google sign-in, emailed codes, and external partners.', href: '#/settings/sign-in' },
   { key: 'resources', group: 'Work rules', title: 'Resources and finance', purpose: 'Who maintains the resource catalogue, and the finance defaults.', href: '#/resources-admin' },
   { key: 'reportTypes', group: 'Work rules', title: 'Report types', purpose: 'The kinds of report projects can produce.', href: '#/report-types' },

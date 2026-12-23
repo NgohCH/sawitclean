@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { barGeometry, chartTable, chartTableLinks, chartText, isEmpty, legendItems, markName } from './chart.ts';
+import { barGeometry, chartTable, chartTableLinks, chartText, isEmpty, legendItems, markName, toggleLabel } from './chart.ts';
 import type { ChartValue, Tone } from './homeValues.ts';
 import { toneMeaning } from './homeValues.ts';
 import { MEANINGS } from './meanings.ts';
@@ -119,10 +119,11 @@ function Table({ value }: { value: ChartValue }) {
 
 /**
  * One Home chart (11a.5 spec section 4): its title naming the measure and period, the marks with their values written
- * beside them, and a "Show as a table" toggle that swaps the picture for a table of the same numbers.
+ * beside them. It opens as a table of its numbers; "Show as a chart" swaps the table for the picture, and the button then
+ * reads "Show as a table" (D194). The button's name says what pressing it does, so it carries no pressed state.
  */
 export function Chart({ value, headingLevel = 3 }: { value: ChartValue; headingLevel?: 3 | 4 }) {
-  const [table, setTable] = useState(false);
+  const [table, setTable] = useState(true);
   const id = useId();
   const H = `h${headingLevel}` as 'h3' | 'h4';
   const empty = isEmpty(value);
@@ -134,8 +135,8 @@ export function Chart({ value, headingLevel = 3 }: { value: ChartValue; headingL
           <span className="chart-period">{value.period}</span>
         </span>
         {!empty && (
-          <Button variant="quiet" className="chart-toggle" aria-pressed={table} onClick={() => setTable((t) => !t)}>
-            Show as a table
+          <Button variant="quiet" className="chart-toggle" onClick={() => setTable((t) => !t)}>
+            {toggleLabel(table)}
           </Button>
         )}
       </figcaption>

@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { loadDatabaseConfig } from '../config';
 import { runGatedMigrations } from './update-gate';
 import { APP_ROLE, ensureAppRole } from './app-role';
+import { prepareSampleArea } from '../sample/area';
 
 /**
  * The `migrate` service's command (compose.yaml). A first install is migrated at once; on an existing database pending
@@ -24,10 +25,13 @@ async function main(): Promise<number> {
     const appPassword = process.env.KAINOW_APP_DB_PASSWORD;
     if (!appPassword) {
       console.log(`KAINOW_APP_DB_PASSWORD is not set: the ${APP_ROLE} login was not set up (INSTALL.md, "What you need").`);
+      await prepareSampleArea(pool, config.databaseUrl, config.migrationsDir, (line) => console.log(line));
       return 0;
     }
     await ensureAppRole(pool, appPassword);
     console.log(`The ${APP_ROLE} login is ready for api and worker.`);
+    // D193: after the login exists, which is given the sample's role.
+    await prepareSampleArea(pool, config.databaseUrl, config.migrationsDir, (line) => console.log(line));
     return 0;
   } finally {
     await pool.end().catch(() => undefined);

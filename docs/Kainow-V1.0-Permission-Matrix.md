@@ -184,6 +184,8 @@ Self-approval is allowed by default for an eligible O/S, including a valid combi
 | Configure stored API credentials | EA; explicitly delegated project connection manager | Protected write/replace/revoke path; no ordinary secret read/export. AI connection rows: section 10. |
 | Change export/channel/source policy | EA; delegated PM or O/S within bounds | Change is not retroactive approval, access grant or commitment amendment. |
 | Set hours in a working day for estimates (C129) and the most rows in one task import (C130) | EA (`organisation.manage`) | Task settings page; a reason; previous and new value recorded and audited as `task_settings.changed`. |
+| Open, change, start again, remove and bring back one's own copy of the sample project (D193) | Every Active person from the organisation, for 30 days; never an external partner | Acts as a dummy Project Manager, Owner or Member of that session's own copy, by the ordinary project rules, on allowed routes only. Gives no right in any real project. |
+| Turn the sample project On or Off (C141) | EA (`organisation.manage`) | Sample project settings page; a reason; audited as `sample_project.switched`. |
 
 Configuration must not make unsupported actions available by silently interpreting a label. See the [Configuration Catalogue](Kainow-V1.0-Configuration-Catalogue.md) for defaults and [Design Register](Kainow-V1.0-Remaining-Design-and-Verification-Register.md) for contracts still required.
 

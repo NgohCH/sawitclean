@@ -722,8 +722,8 @@ export async function sharingProgress(db: Db, outputId: string, now: Date, schem
     [folders, outputId],
   );
   if (unsent.rowCount) return { state: 'updating' };
-  // Without a pg-boss schema (no queue has ever started) there is no job to find.
-  if (!(await db.query(`SELECT to_regclass('${schema}.job') IS NOT NULL AS ok`)).rows[0].ok) return null;
+  // Without a pg-boss schema (no queue has ever started), or in the sample project, which may not open it, there is no job to find.
+  if (!(await db.query(`SELECT CASE WHEN to_regnamespace('${schema}') IS NOT NULL AND has_schema_privilege(to_regnamespace('${schema}')::oid, 'USAGE') THEN to_regclass('${schema}.job') IS NOT NULL END AS ok`)).rows[0].ok) return null;
   const live = (
     await db.query<{ state: string; start_after: Date; attempt: number }>(
       `SELECT state, start_after, COALESCE((data->>'attempt')::int, 1) AS attempt FROM ${schema}.job

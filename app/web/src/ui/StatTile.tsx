@@ -22,7 +22,8 @@ export function StatTile({ label, value, note, meter, meaning, word, href, cue, 
         {symbolOnly && <span aria-hidden="true" className="status-symbol">{MEANINGS[meaning].symbol} </span>}
         {label}
       </span>
-      <span className="stat-value">{value}</span>
+      {/* A date and time, or a name, is words rather than a figure: the section size keeps it to a line or two. */}
+      <span className={value.length > 16 ? 'stat-value words' : 'stat-value'}>{value}</span>
       {meaning && !symbolOnly && <StatusLabel meaning={meaning} word={word} />}
       {note && <span className="stat-note">{note}</span>}
       {children}

@@ -6,7 +6,7 @@ The Project Manager runs the project day to day. You set it up, bring people in,
 
 A **Deputy Project Manager** helps with the day-to-day work: adding notes and having the AI read them, moving and reopening tasks, moderating discussion and preparing deadline reviews. A Deputy **cannot** invite or appoint people, move the project from one status to another, correct an AI proposal or give a meeting date. Steps that are for the Project Manager only say so.
 
-If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first.
+If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as the Project Manager: read the minutes, check what AI proposed and send a **Reschedule**. Nothing you do there is real.
 
 ## 1. Create the project
 

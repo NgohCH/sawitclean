@@ -250,6 +250,19 @@ describe('backup command', { skip: SKIP_NO_DB }, () => {
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM backup_runs')).rows[0].n, 0);
   });
 
+  test('the sample project’s temporary area is left out of the dump (D193)', async () => {
+    const asked: string[][] = [];
+    class AskedDump extends FailingDump {
+      override dump(args: string[] = []): ReturnType<PgTools['dump']> {
+        asked.push(args);
+        return super.dump();
+      }
+    }
+    const { d } = deps({}, { tools: new AskedDump(testDatabaseUrl() as string) });
+    await runBackup([], d);
+    assert.ok(asked[0].includes('--exclude-schema=kainow_sample'));
+  });
+
   test('a failing pg_dump is dump_failed and leaves an -incomplete set without backup.json', async () => {
     const { d, out } = deps({}, { tools: new FailingDump(testDatabaseUrl() as string) });
     assert.equal(await runBackup([], d), 1);

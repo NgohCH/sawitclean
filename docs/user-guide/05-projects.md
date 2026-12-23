@@ -29,6 +29,44 @@ Enterprise Administrators also see a **Project Manager** column and a box **All 
 
 When you are in no project: "You are not in any project yet. Create one, or accept an invitation from its Project Manager, Owner or a Sponsor."
 
+## The sample project
+
+*Everyone from the organisation, for their first 30 days. External partners do not see it.*
+
+**Sample project: Library refurbishment** is a tutorial. It is a made-up project, with made-up people at Example Organisation, that you can use as if it were real. Its card is above **Current projects**, and it has a line in the side menu marked **Tutorial**. The card shows how many days you have left; the 30 days start on the first day you are signed in while it is available.
+
+**What you change is only yours, and it resets.** Each time you sign in you get a fresh copy. Nobody else sees what you do in it, no email is sent, and it is counted nowhere: not on Home, in Needs you, in search, in Leadership or in your organisation's figures. It resets when you sign out, when your session ends, and when Kainow restarts.
+
+![The sample project during the tour: the Tutorial banner on top and a note pointing at the button to press](images/sample-tour.png)
+
+Every page of it carries a **Tutorial** banner with:
+
+- **You are**: who you are being. A project passes between people, so try it as the **Project Manager**, the **Owner** and a **Member**, and see what each may do.
+- **Start the tour**, or **Carry on with the tour** when you left it part way.
+- **Start again**: throws away your changes and gives you a fresh copy.
+- **Remove from my view**.
+
+After each change, a line under the banner says what it did and where to see it.
+
+### How to take the tour
+
+1. Choose **Start the tour** on the card.
+2. Read the note. It points at one place on the page; the rest is dimmed. When it asks you to do something, such as **Authorise**, do it on the page itself.
+3. Choose **Next** to go on, **Back** to go back, or **Skip this step**. **Leave the tour**, or the **Esc** key, stops it; the banner lets you carry on later.
+
+The eight steps are: start with the meeting, see what AI proposed, authorise, follow the work, see what a delay does, talk it through, keep the answers, finish and hand over. The tour changes who you are when a step belongs to someone else, and says so.
+
+### What does not work in it
+
+AI is not run, and you cannot invite people, upload files, export or duplicate the project. Kainow says "Not available in the sample project" and what it does in a real one. After 200 changes, choose **Start again** to go on.
+
+### How to remove it
+
+Choose **Remove from my view** and confirm. It goes from everywhere, for you only. Until your 30 days end you can bring it back from [My profile](25-my-profile-and-display.md#the-sample-project). After that it is removed by itself, and nobody can extend it.
+
+> **Kainow says:** "The sample project was open to you for 30 days and has now been removed."\
+> **What to do:** nothing. Your real projects are on this page.
+
 ## How to create a project
 
 1. Choose **New project**. It shows only if you may create a project now: the organisation's first project is created by an Enterprise Administrator, and later ones by an Administrator or anyone at an eligible email domain. External partners never see it. If you have never been a Project Manager, **New project** takes you to the setup guide instead (see [The setup guide](#the-setup-guide)); the form below is its first step. Everyone else gets the form on this page.

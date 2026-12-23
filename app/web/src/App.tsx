@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, onSessionEnded, serverNow, setCsrfToken, type User } from './api.ts';
 import { SESSION_ENDED, createActivitySender, nextIdleStep } from './idle.ts';
 import { IDLE_WARNING_ID, IdleWarning } from './views/IdleWarning.tsx';
@@ -54,6 +54,8 @@ import { MyAiUsage } from './views/AiUsage.tsx';
 import { CasePage } from './views/HeldReview.tsx';
 import { StageTemplates } from './views/StageTemplates.tsx';
 import { ViewSlot, lazyView } from './lazyView.tsx';
+import { SAMPLE_HREF } from './sample.ts';
+import { useSample } from './useSample.ts';
 
 // Loaded the first time they are opened (lazyView.tsx): screens for Administrators, and registers most people never open.
 const EscalatedFeedback = lazyView(() => import('./views/EscalatedFeedback.tsx').then((m) => m.EscalatedFeedback));
@@ -80,6 +82,10 @@ const SettingsHub = lazyView(() => import('./views/SettingsHub.tsx').then((m) =>
 const Definitions = lazyView(() => import('./views/Definitions.tsx').then((m) => m.Definitions));
 const ResourceAdmin = lazyView(() => import('./views/ResourceAdmin.tsx').then((m) => m.ResourceAdmin));
 const ResourceCatalogue = lazyView(() => import('./views/ResourceCatalogue.tsx').then((m) => m.ResourceCatalogue));
+const SampleSettings = lazyView(() => import('./views/sample/SampleSettings.tsx').then((m) => m.SampleSettings));
+const SampleCard = lazyView(() => import('./views/sample/SampleCard.tsx').then((m) => m.SampleCard));
+const SampleStart = lazyView(() => import('./views/sample/SampleStart.tsx').then((m) => m.SampleStart));
+const SampleFrame = lazyView(() => import('./views/sample/SampleFrame.tsx').then((m) => m.SampleFrame));
 const SetupGuide = lazyView(() => import('./views/SetupGuide.tsx').then((m) => m.SetupGuide));
 
 function useHash(): string {
@@ -363,7 +369,7 @@ function SecondCheckNotice({ onDismiss }: { onDismiss: () => void }) {
 
 /**
  * The frame of the pages seen before sign-in (sign-in, the setup link, an invitation): no side menu, a band in the
- * installation's scheme colour (Red, or the organisation's colour) and the page in one box on it (spec 7.10).
+ * installation's scheme colour (Crimson, or the organisation's colour) and the page in one box on it (spec 7.10).
  */
 export function AuthFrame({ children, about = true }: { children: ReactNode; about?: boolean }) {
   return (
@@ -457,6 +463,10 @@ export function App() {
   }, [member, saver]);
   useEffect(() => applyAppearance(prefs, branding?.colour ?? null), [prefs, branding]);
   const savePrefs = saver.save;
+
+  // The sample project (D193). Choices about how its pages look last while the page is open; the person's own stay as saved.
+  const sample = useSample(!!member && user?.outside !== true, hash);
+  const [samplePrefs, setSamplePrefs] = useState<Prefs | null>(null);
 
   // D173: while the go-live checklist is open, Administrators see the Setup guide in the side menu.
   const goLiveOpen = useGoLiveSummary(!!member && user?.role === 'enterprise_administrator') !== null;
@@ -690,6 +700,14 @@ export function App() {
   const searching = isSearchHash(hash);
   const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|setup-guide|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
+  // On a page of the sample the person is one of its people, and nothing they choose is saved.
+  const inSample = sample.route !== null;
+  const meId = (inSample && sample.copy?.people.find((p) => p.role === sample.route?.role)?.userId) || user.id;
+  const pagePrefs = inSample ? samplePrefs ?? prefs : prefs;
+  const savePagePrefs = inSample ? async (next: Prefs) => setSamplePrefs(next) : savePrefs;
+  const sampleCard = (state: 'shown' | 'removed', welcome = false) =>
+    sample.view?.state === state && <Suspense fallback={null}><SampleCard view={sample.view} onView={sample.setView} welcome={welcome} /></Suspense>;
+
   let page;
   if (invitation) page = <Invitation token={invitation[1]} user={user} onSignedIn={setUser} />;
   else if (isAdmin && adminPage === 'people') page = <People meId={user.id} />;
@@ -707,6 +725,7 @@ export function App() {
   else if (isAdmin && adminPage === 'leadership-grants') page = <LeadershipGrants meId={user.id} />;
   else if (isAdmin && adminPage === 'access-settings') page = <AccessSettings />;
   else if (isAdmin && adminPage === 'contract-admin') page = <ContractAdmin />;
+  else if (isAdmin && path === '#/settings/sample-project') page = <SampleSettings onSwitched={sample.reload} />;
   else if (isAdmin && adminPage === 'task-settings') page = <TaskSettings />;
   else if (isAdmin && adminPage === 'storage') page = <StorageSettings />;
   else if (isAdmin && adminPage === 'report-types') page = <ReportTypes />;
@@ -726,18 +745,19 @@ export function App() {
   else if (securityPage) page = <SecurityReviewPage meId={user.id} />;
   else if (hash === '#/notifications') page = <Notifications />;
   else if (hash === '#/my-ai-usage' && user.outside !== true) page = <MyAiUsage />;
-  else if (hash === PROFILE_HREF || hash.startsWith(`${PROFILE_HREF}?`)) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} />;
+  else if (hash === PROFILE_HREF || hash.startsWith(`${PROFILE_HREF}?`)) page = <MyProfile prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} orgColour={branding?.colour ?? null} outside={user.outside === true} sample={sampleCard('removed')} />;
   else if (hash === TEST_RELEASE_HREF) page = <TestRelease />;
   else if (searching) page = <Search hash={hash} />;
+  else if (path === SAMPLE_HREF) page = <SampleStart tour={parseRoute(hash).query.get('tour') === '1'} onOpen={sample.setCopy} />;
   else if (summary) page = <SummaryPage key={summary[1]} summaryId={summary[1]} />;
-  else if (thread) page = <Thread key={thread.threadId} projectId={thread.projectId} threadId={thread.threadId} meId={user.id} messageNo={thread.messageNo} answerId={answerIdFromHash(hash)} />;
+  else if (thread) page = <Thread key={thread.threadId} projectId={thread.projectId} threadId={thread.threadId} meId={meId} messageNo={thread.messageNo} answerId={answerIdFromHash(hash)} />;
   else if (deletedItem) page = <DeletedItemPage key={deletedItem[3]} projectId={deletedItem[1]} kind={deletedItem[2]} itemId={deletedItem[3]} />;
-  else if (run) page = <RunInProject key={run.runId} runId={run.runId} itemId={run.itemId} meId={user.id} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
+  else if (run) page = <RunInProject key={run.runId} runId={run.runId} itemId={run.itemId} meId={meId} prefs={pagePrefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePagePrefs} />;
   else if (note) page = <NoteDetail sourceId={note.sourceId} versionNo={note.versionNo} place={note.place} />;
   else if (duplicating) page = <DuplicateProject key={duplicating} projectId={duplicating} meId={user.id} />;
   else if (setupGuide) page = <ProjectSetup key={hash} projectId={setupGuide.projectId} step={setupGuide.step} meId={user.id} outside={user.outside === true} />;
-  else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={user.id} tab={project.tab as ProjectView} itemId={project.itemId} prefs={prefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePrefs} />;
-  else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} hash={hash} />;
+  else if (project) page = <ProjectPage key={project.projectId} projectId={project.projectId} meId={meId} tab={project.tab as ProjectView} itemId={project.itemId} prefs={pagePrefs} prefsReady={prefsLoaded} prefsFailed={prefsFailed} onPrefs={savePagePrefs} />;
+  else if (path === '#/projects' || parseHistoryHash(hash)) page = <Projects isAdmin={isAdmin} outside={user.outside === true} history={parseHistoryHash(hash)} hash={hash} sample={sampleCard('shown')} />;
   else if (path === '#/my-tasks') page = <MyTasks hash={hash} meId={user.id} meName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/needs-you') page = <NeedsYou hash={hash} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onPrefs={savePrefs} />;
   else if (path === '#/reviews') page = <Reviews />;
@@ -746,7 +766,10 @@ export function App() {
     // Any other address is a page this person cannot open, or one that does not exist (D166 item 17); Home says so,
     // except while the answer that would open Leadership or the resource catalogue is still on its way.
     const deciding = (path === '#/leadership' && !grantRead) || (onContractsPage && !contractsRead) || (hash === '#/resource-catalogue' && !maintainerRead);
-    page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} refused={!isHomeAddress(path) && !deciding} />;
+    page = <Home hash={hash} userName={user.displayName} prefs={prefs} ready={prefsLoaded} failed={prefsFailed} onChange={savePrefs} refused={!isHomeAddress(path) && !deciding} sample={sampleCard('shown', true)} />;
+  }
+  if (sample.route && sample.copy) {
+    page = <SampleFrame view={sample.view} copy={sample.copy} role={sample.route.role} onRole={sample.setRole} onCopy={sample.setCopy} onView={sample.setView}>{page}</SampleFrame>;
   }
 
   const secondCheck = noticeSeen === 'no' && prefsLoaded && mustShowSecondCheckNotice(user, prefs);
@@ -766,7 +789,8 @@ export function App() {
       hash={hash}
       branding={branding}
       userName={user.displayName}
-      access={{ isAdmin, setupGuide: goLiveOpen, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true }}
+      access={{ isAdmin, setupGuide: goLiveOpen, hasGrant, hasContracts: contractsMe?.show === true, maintainer, reviewer, outside: user.outside === true, sample: sample.view?.state === 'shown' }}
+      inSample={inSample}
       onSignOut={signOut}
       onSignOutEverywhere={signOutEverywhere}
       navKeys={prefs.keys?.navigation !== false}

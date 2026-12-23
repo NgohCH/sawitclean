@@ -1,7 +1,8 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import type { OrgAnalysisView } from '../analysisSettings.ts';
 import { ApiError, api } from '../api.ts';
 import { type Branding, type LogoShape, type OrganisationProfile as Profile, SHAPE_HELP, logoUploadError, previewPlaces } from '../branding.ts';
-import { OrganisationAnalysisCurrent, OrganisationAnalysisSettings } from './AnalysisSettings.tsx';
+import { OrganisationAnalysisCurrent, OrganisationAnalysisSettings, organisationAnalysisRows } from './AnalysisSettings.tsx';
 import { GrantRequestsSection, ProtectedKeyWarning, QuarantineCasesSection, ReviewersCurrent, ReviewersForm, useSecurityReviewers } from './SecurityReview.tsx';
 import { deriveScheme } from '../ui/colour.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -301,6 +302,7 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
   const [colour, setColour] = useState<string | null>(null);
   const [custodian, setCustodian] = useState<Custodian | null>(null);
   const [analysisVersion, setAnalysisVersion] = useState(0);
+  const [analysis, setAnalysis] = useState<OrgAnalysisView | null>(null);
   const security = useSecurityReviewers(meId);
   const loadExtras = useCallback(() => {
     api.get<Branding>('/organisation/branding').then((b) => setColour(b.colour), () => setColour(null));
@@ -329,7 +331,7 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
       <div className="stat-grid">
         <StatTile label="Name" value={profile.name ?? 'Not set'} />
         <StatTile label="Logos" value={LOGO_WORD[logos]} />
-        <StatTile label="Colour" value={colour ?? 'Not set'} note={colour ? undefined : 'Kainow uses its own red'} />
+        <StatTile label="Colour" value={colour ?? 'Not set'} note={colour ? undefined : 'Kainow uses Crimson'} />
         <StatTile
           label="Recovery custodian"
           value={recorded ? recorded.name : 'Not recorded'}
@@ -346,11 +348,11 @@ export function OrganisationScreen({ onBrandingChanged, meId }: { onBrandingChan
         header={{ crumbs: [{ text: 'Settings', href: '#/settings' }], title: 'Organisation', intro: 'The name and logos appear in the page header, on the sign-in page, in emails and on reports.' }}
         glance={glance}
         settings={[
-          { key: 'name', title: 'Organisation name', current: <p>{profile.name ?? 'Not set'}</p>, form: (close) => <OrganisationName bare current={profile.name} onSaved={() => { changed(); close(); }} /> },
-          { key: 'logos', title: 'Logos', current: <p>{LOGO_WORD[logos]}</p>, form: () => <LogoUploads bare profile={profile} onChanged={changed} /> },
-          { key: 'colour', title: 'Organisation colour', current: <p>{colour ?? 'Not set'}</p>, form: (close) => <OrganisationColour current={colour} onSaved={() => { changed(); close(); }} /> },
-          { key: 'custodian', title: 'Recovery custodian', current: <p>{recorded ? `${recorded.name}, ${recorded.contact}` : 'Not recorded yet.'}</p>, form: (close) => <RecoveryCustodian bare onSaved={() => { loadExtras(); close(); }} /> },
-          { key: 'analysis', title: 'Automatic analysis', current: <OrganisationAnalysisCurrent version={analysisVersion} />, form: () => <OrganisationAnalysisSettings bare onSaved={() => setAnalysisVersion((v) => v + 1)} /> },
+          { key: 'name', title: 'Organisation name', rows: [{ key: 'name', label: 'Name', value: profile.name ?? 'Not set' }], form: (_close, saved) => <OrganisationName bare current={profile.name} onSaved={() => { changed(); saved(); }} /> },
+          { key: 'logos', title: 'Logos', rows: [{ key: 'logos', label: 'Logos', value: LOGO_WORD[logos] }], form: () => <LogoUploads bare profile={profile} onChanged={changed} /> },
+          { key: 'colour', title: 'Organisation colour', rows: [{ key: 'colour', label: 'Colour', value: colour ?? 'Not set' }], form: (_close, saved) => <OrganisationColour current={colour} onSaved={() => { changed(); saved(); }} /> },
+          { key: 'custodian', title: 'Recovery custodian', rows: [{ key: 'custodian', label: 'Name and how to reach them', value: recorded ? `${recorded.name}, ${recorded.contact}` : 'Not recorded yet' }], form: (_close, saved) => <RecoveryCustodian bare onSaved={() => { loadExtras(); saved(); }} /> },
+          { key: 'analysis', title: 'Automatic analysis', readOnly: !analysis, rows: analysis ? organisationAnalysisRows(analysis) : undefined, current: <OrganisationAnalysisCurrent version={analysisVersion} onLoaded={setAnalysis} />, form: (_close, saved) => <OrganisationAnalysisSettings bare onSaved={() => { setAnalysisVersion((v) => v + 1); saved('Saved. The change applies from the next check.'); }} /> },
           { key: 'reviewers', title: 'Security reviewers', current: <ReviewersCurrent reviewers={security.reviewers} error={security.error} />, form: () => <ReviewersForm meId={meId} reviewers={security.reviewers} options={security.options} load={security.load} /> },
         ]}
       />
