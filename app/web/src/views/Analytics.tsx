@@ -29,7 +29,7 @@ import { OperationsPanelView } from './analytics/OperationsPanel.tsx';
 import type { OperationsPanelData } from '../operations.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { analyticsFilter, parseRoute } from '../route.ts';
-import { CsvLink, Drill, type DrillTarget, ProblemsView, ProgressView, SystemView, TrendsView } from './analytics/Panels.tsx';
+import { CsvLink, Drill, type DrillTarget, OpenDrill, ProblemsView, ProgressView, SystemView, TrendsView } from './analytics/Panels.tsx';
 import { Box } from '../ui/Box.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -122,7 +122,7 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
-  const [drill, setDrill] = useState<{ panel: Served; stack: DrillTarget[] } | null>(null);
+  const [drill, setDrill] = useState<{ panel: Served; stack: DrillTarget[]; from: HTMLElement } | null>(null);
 
   const f = config.filters;
   const query = filtersToQuery(f);
@@ -161,8 +161,8 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
   const setColumns = (panel: ColumnPanel, order: string[], hidden: string[]) => setConfig((c) => ({ ...c, columns: { ...c.columns, [panel]: { order, hidden } } }));
   const setChart = (key: string, mode: ChartMode) => setConfig((c) => ({ ...c, charts: { ...c.charts, [key]: mode } }));
   const visibleColumns = (panel: ColumnPanel) => config.columns[panel].order.filter((k) => !config.columns[panel].hidden.includes(k));
-  // A figure in a panel starts a new drill-down; a figure inside the drill-down goes one level further.
-  const openDrill = (panel: Served) => (t: DrillTarget) => setDrill({ panel, stack: [t] });
+  // A figure in a panel starts a new drill-down (pressed again, it closes it); a figure inside the drill-down goes one level further.
+  const openDrill = (panel: Served) => (t: DrillTarget, from: HTMLElement) => setDrill((d) => (d?.from === from ? null : { panel, stack: [t], from }));
   const drillFurther = (t: DrillTarget) => setDrill((d) => (d ? { ...d, stack: [...d.stack, t] } : d));
 
   function choose(id: string) {
@@ -229,6 +229,7 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
     drill && drill.panel === panel ? (
       <Drill
         stack={drill.stack}
+        from={drill.from}
         query={query}
         onDrill={drillFurther}
         onBack={() => setDrill((d) => (d && d.stack.length > 1 ? { ...d, stack: d.stack.slice(0, -1) } : d))}
@@ -367,7 +368,7 @@ export function Analytics({ hash = '#/admin/analytics' }: { hash?: string }) {
               {PANEL_LABELS[p]}
             </button>
           </h2>
-          {isOpen(p) && <div id={`panel-body-${p}`}>{body(p)}</div>}
+          {isOpen(p) && <div id={`panel-body-${p}`} className="drill-room"><OpenDrill value={drill?.panel === p ? drill.stack[0] : null}>{body(p)}</OpenDrill></div>}
         </Box>
       ))}
     </main>

@@ -168,7 +168,7 @@ If Microsoft or Google stops answering, every Enterprise Administrator gets an u
 
 ## Analytics
 
-**Analytics** in the side menu shows counts and project names across the organisation: "Records are listed in a drill-down only in projects where you are a participant." So a drill-down lists records only from projects where you also hold a role; elsewhere you see the counts only.
+**Analytics** in the side menu shows counts and project names across the organisation: "Records are listed in a drill-down only in projects where you are a participant." So a drill-down lists records only from projects where you also hold a role; elsewhere you see the counts only. Press a figure in **Project progress** or **Project problems** to open its breakdown right under it. Close it with **Close the breakdown**, the Esc key, or by pressing elsewhere on the page.
 
 - **Filters**:
   - **Period** (default the last 12 weeks);

@@ -54,6 +54,8 @@ test('stylesheet: danger button is outlined, targets are 24px, small text is the
   assert.equal(rule('.btn')['min-height'], 'var(--control-height)');
   assert.ok(parseInt(css.match(/--control-height: (\d+)px;/)![1], 10) >= 24);
   assert.match(css, /@media \(pointer: coarse\) \{ :root \{ --control-height: 40px; \} \}/, 'more room for fingers');
+  assert.match(css, /@media \(pointer: coarse\) \{ :root:not\(\[data-density="compact"\]\) \{ --field-pad: 8px; \} \}/, 'and in the boxes they type in');
+  assert.equal(rule('label')['align-content'], 'start', 'a box beside a taller one keeps its own height');
   assert.match(rule('.btn-small')['font-size'], /--text-small/);
 });
 

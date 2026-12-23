@@ -1402,6 +1402,29 @@ export async function homeDashboardWalk({ base, db, api, must, check, wide, narr
   const rows = await wide.$$eval('main table tbody tr', (xs) => xs.filter((x) => !x.querySelector('td[colspan]')).length);
   say(rows === Number(overdue.value), `"My overdue tasks" says ${overdue.value}, and its list has ${rows} rows`);
   await check('wide: My tasks opened from the "My overdue tasks" tile', wide);
+
+  // --- Analytics: a figure's breakdown opens right under it, in view, and closes back to the figure ---------------------------
+  for (const [name, page, theme] of [['wide', wide, 'light'], ['narrow', narrow, 'dark']]) {
+    must('analytics theme', await myPrefs(theme));
+    await open(page, '#/admin/analytics?panel=problems');
+    await page.waitForFunction(() => document.querySelectorAll('#panel-body-problems .drill-link').length > 0, { timeout: 8000 });
+    await settle(page);
+    await page.evaluate(() => [...document.querySelectorAll('#panel-body-problems .drill-link')].at(-1).focus());
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.drill')?.textContent.includes('Total:'), { timeout: 8000 });
+    await settle(page);
+    const at = await page.evaluate(() => {
+      const box = document.querySelector('.drill').getBoundingClientRect();
+      const cell = document.querySelector('.drill-link[aria-expanded="true"]').closest('td').getBoundingClientRect();
+      return { gap: Math.round(box.top - cell.bottom), below: Math.round(box.bottom - innerHeight), above: Math.round(cell.bottom), inside: document.activeElement?.id };
+    });
+    say(Math.abs(at.gap) <= 1 && at.below <= 0 && at.above > 0, `${name}: the breakdown is not in view right under its figure: ${JSON.stringify(at)}`);
+    say(at.inside === 'drill-heading', `${name}: focus is on "${at.inside}", not the breakdown's heading`);
+    await check(`${name}: Analytics, a figure's breakdown open`, page);
+    await page.keyboard.press('Escape');
+    await wait(200);
+    say(await page.evaluate(() => !document.querySelector('.drill') && document.activeElement?.classList.contains('drill-link')), `${name}: Escape did not close the breakdown and go back to its figure`);
+  }
   must('reset preferences', await api('PUT', '/me/preferences', { theme: 'light', accent: 'crimson', accentChosen: false }));
 }
 

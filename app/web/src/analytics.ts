@@ -438,3 +438,12 @@ export function definitionParts(text: string): Array<{ code: boolean; text: stri
     .map((t, i) => ({ code: i % 2 === 1, text: t }))
     .filter((p) => p.text !== '');
 }
+
+/**
+ * How far the page scrolls to show a breakdown opened low on the screen: enough for the whole box and a little room,
+ * but the figure that was pressed stays in sight, so a long breakdown starts at its top.
+ */
+export function drillScroll({ figureTop, boxBottom, screen }: { figureTop: number; boxBottom: number; screen: number }): number {
+  const ROOM = 16;
+  return Math.max(0, Math.min(boxBottom + ROOM - screen, figureTop - ROOM));
+}

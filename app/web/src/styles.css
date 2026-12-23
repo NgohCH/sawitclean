@@ -109,6 +109,10 @@
   --chart-height: 14rem;
   /* The least height of a button; a touch screen gets the larger one below. */
   --control-height: 36px;
+  /* The room above and below the words in a one-line box: 32px tall in all; a touch screen gets more below. */
+  --field-pad: 6px;
+  /* The room above and below a link's words that makes it 24px to press; 0.6em is half the height of its line. */
+  --link-room: calc(12px - 0.6em);
   /* Shape and heading type, the same in every scheme. The eyebrow and menu heading are the exceptions: Crimson sets its own. */
   --weight-heading: 700;
   --tracking-heading: -0.015em;
@@ -137,6 +141,7 @@
   --space-8: 32px;
   --gutter: 16px;
   --box-pad: 12px;
+  --field-pad: 4px;
 }
 
 [data-theme="dark"] {
@@ -325,6 +330,7 @@
 
 /* Fingers need more room than a mouse. */
 @media (pointer: coarse) { :root { --control-height: 40px; } }
+@media (pointer: coarse) { :root:not([data-density="compact"]) { --field-pad: 8px; } }
 
 * { box-sizing: border-box; }
 html { background: var(--paper); }
@@ -462,15 +468,18 @@ a.spend { color: var(--muted); text-decoration: underline; }
 .stack > :is(h3, h4, p, ul, ol, dl), .page .stack > :is(h3, h4) { margin-top: 0; margin-bottom: 0; }
 
 /* Forms and buttons */
-label { display: grid; gap: var(--space-1); font-weight: var(--weight-strong); }
+/* Beside a taller neighbour (a date box with its words, or a hint) a box keeps its own height. */
+label { display: grid; align-content: start; gap: var(--space-1); font-weight: var(--weight-strong); }
 /* A date box (ui/DateField): its label, then the date in words under it once a day is set. */
 .date-field { display: grid; align-content: start; }
 /* An empty StatusRegion (ui/StatusRegion) leaves the flow, so it adds no gap to a stack; it stays in the page and the
    accessibility tree (no display: none or contents), so text put in it later is announced. */
 .status-region:empty { position: absolute; }
-input, textarea, select { font: inherit; padding: var(--space-2) var(--space-3); font-weight: var(--weight-regular); border: 1px solid var(--control-border); border-radius: var(--radius-field); background: var(--surface); color: var(--ink); width: 100%; }
+input, textarea, select { font: inherit; padding: var(--field-pad) var(--space-3); font-weight: var(--weight-regular); border: 1px solid var(--control-border); border-radius: var(--radius-field); background: var(--surface); color: var(--ink); width: 100%; }
+/* The browser draws a date box taller, and a choice box shorter, than a text box: in a form they are all one height. */
+.grid-2 > label > select, .date-field input { height: calc(var(--text-body) * var(--leading-body) + 2 * (var(--field-pad) + var(--border))); }
 ::placeholder { color: var(--muted); opacity: 1; }
-textarea { font-family: var(--sans); line-height: var(--leading-body); resize: vertical; }
+textarea { padding-block: var(--space-2); font-family: var(--sans); line-height: var(--leading-body); resize: vertical; }
 input[type='checkbox'], input[type='radio'] { flex: none; width: 16px; height: 16px; margin: 0 var(--space-2) 0 0; accent-color: var(--accent); }
 .stack > button { justify-self: start; }
 input[type='file'] { border: 0; padding: var(--space-1) 0; }
@@ -1147,6 +1156,7 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
   .data-table tbody tr { border: var(--border) solid var(--muted-wash); border-radius: var(--radius-box); margin-bottom: var(--space-3); padding: var(--space-1) 0; }
   .data-table tbody tr.group-row { border: 0; padding: 0; margin-bottom: var(--space-1); }
   .data-table tbody th, .data-table tbody td { border-bottom: 0; display: grid; grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
+  .data-table tbody :is(td, th):has(> a) { align-items: baseline; }
   .data-table tbody tr.group-row th { display: block; border-radius: var(--radius-control); }
   .data-table tbody th::before, .data-table tbody td::before { content: attr(data-label); color: var(--muted); font-weight: var(--weight-medium); }
   .data-table.fixed { table-layout: auto; }
@@ -1163,7 +1173,13 @@ a.stat-tile.linked:hover { border-color: var(--accent); }
 .attention-group li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); justify-content: space-between; padding: var(--space-1) 0; border-top: 1px solid var(--muted-wash); }
 .attention-what { font-weight: var(--weight-strong); }
 /* The links people press most in lists keep a 24 px target now that the text is smaller. */
-a:is(.attention-what, .task-box-sub-title, .project-card-name), .dup-problems a, .link-list a, .data-table :is(td, th) > a, .group-head > a, dd > a, .parent-grid td a, .chart-table td > a { display: inline-block; min-height: 24px; align-content: center; }
+a:is(.attention-what, .task-box-sub-title, .project-card-name), .dup-problems a, .link-list a, .group-head > a, dd > a, .parent-grid tbody td a, .chart-table td > a { display: inline-block; min-height: 24px; align-content: center; }
+/* 24px to press as well, but the room above and below the words takes no place in the line: the link stays level with the
+   words beside it, also when it wraps. */
+.data-table :is(td, th) > a, .parent-grid tfoot td a { display: inline; padding-block: var(--link-room); }
+/* Compact rows are a little under 24px without it, and two links would share the edge. */
+@media (min-width: 701px) { .data-table tbody :is(td, th):has(> a), .parent-grid tfoot td:has(a) { height: 25px; } }
+.data-table thead th { vertical-align: baseline; }
 .attention-empty { color: var(--muted); }
 
 /* Needs you and tasks by project (D141): a box per project, rows in columns that line up from box to box. */
@@ -1261,6 +1277,9 @@ a.tab:focus-visible { z-index: 2; }
 .project-facts dt { color: var(--muted); }
 .project-facts dt::after { content: ":"; }
 .project-facts dd { margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+/* A link here stays level with its label too. */
+.project-facts > div { align-items: baseline; }
+.project-facts dd > a { margin-block: calc(-1 * var(--space-1)); }
 .project-header .notice { margin: var(--space-2) 0 0; }
 .binder-tabs { margin: 0 0 var(--space-4); position: relative; }
 /* More: a button (styled as a tab) and its list of links, right-aligned under the row and kept inside the viewport. */
@@ -1456,7 +1475,11 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .analytics-panel { overflow-wrap: anywhere; }
 .analytics-panel h3 { font-size: var(--text-body); }
 .analytics-panel .grid-2 > section { border: 1px solid var(--muted-wash); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
-.analytics-panel .box.drill { margin: var(--space-3) 0 0; border-left: var(--edge) solid var(--accent); }
+/* A figure's breakdown lies over the rows under it (top is set where the figure is). */
+.drill-room { position: relative; }
+.analytics-panel .box.drill { position: absolute; left: 0; right: 0; z-index: 5; margin: 0; border-color: var(--control-border); border-left: var(--edge) solid var(--accent); box-shadow: 0 8px 24px var(--shadow); }
+.drill h3 { margin: 0; }
+.drill-link[aria-expanded="true"] { background: var(--accent-wash); font-weight: var(--weight-strong); }
 
 /* Resource catalogue */
 .catalogue-part .inline-form { margin: 0 0 var(--space-3); }
@@ -1609,7 +1632,6 @@ button.stat-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow:
 .parent-grid thead th { min-width: 9rem; }
 .parent-grid tbody th, .parent-grid tfoot th { font-weight: var(--weight-strong); min-width: 12rem; }
 .parent-grid tfoot :is(th, td) { border-top: var(--edge-thin) solid var(--rule); }
-.parent-grid td a { display: inline-block; }
 .grid-sub-facts { display: block; font-weight: var(--weight-regular); margin-top: calc(var(--space-1) / 2); }
 .grid-picker { display: flex; flex-wrap: wrap; }
 .grid-picker select { max-width: 100%; }
@@ -1674,7 +1696,7 @@ button.chart-toggle { flex: none; font-size: var(--text-small); padding: 0; min-
 .chart-table td { font-variant-numeric: tabular-nums; }
 /* A number's link is 24px tall: its words stay on the line of the row's label, and the row keeps its height. */
 .chart-table tbody :is(th, td) { vertical-align: baseline; }
-.chart-table td > a { margin-block: calc(-1 * var(--space-1)); }
+.chart-table td > a, .parent-grid tbody td > a { margin-block: calc(-1 * var(--space-1)); }
 .home-list-rows { list-style: none; margin: 0; padding: 0; }
 .home-list-rows li { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); padding: var(--space-2) 0; border-top: 1px solid var(--muted-wash); min-width: 0; }
 .home-list-rows li:first-child { border-top: 0; padding-top: 0; }
@@ -1684,7 +1706,10 @@ button.chart-toggle { flex: none; font-size: var(--text-small); padding: 0; min-
 .attention-line { margin: 0; overflow-wrap: anywhere; }
 .attention-line .status-label { margin-right: 0; }
 /* A table's row-naming button (Leadership): reads as the project's name, left-aligned, wrapping like text. */
-.table-open { text-align: left; white-space: normal; padding: 0; min-height: 0; }
+/* A project's name that opens a box: a button that reads as the table's own text. .btn comes later, hence the longer selector. */
+.data-table .btn.table-open { justify-content: flex-start; text-align: left; white-space: normal; padding: 0; min-height: 24px; font-size: inherit; line-height: inherit; font-weight: inherit; }
+/* Names and figures that are buttons share one line with the plain words in their row. */
+.data-table tbody tr:has(.table-open, .drill-link) > :is(td, th) { vertical-align: baseline; }
 @media (min-width: 768px) { .leadership-page .data-table th[scope="row"] { min-width: 10rem; } .leadership-page .data-table td[data-label="Attention"] { min-width: 14rem; } }
 .overview-attention { margin-bottom: var(--space-3); }
 .home-list-attention { font-size: var(--text-small); }

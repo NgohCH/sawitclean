@@ -6,7 +6,7 @@
 
 Everything a person may do in a project comes from the **role** they hold in it. The **People** tab shows who holds which role, from when and until when. It is also where people are invited, where a role is ended or extended, where a member put On Hold is looked into, and where the Project Manager hands the project over.
 
-![The People tab: the tiles, the People table, and the Invite someone form](images/people.png)
+![The People tab: the number tiles, then the table of everyone who holds a role](images/people.png)
 
 ## The roles
 

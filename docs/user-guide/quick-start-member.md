@@ -32,7 +32,7 @@ Next time, open Kainow and choose the same way to sign in. After 30 minutes with
 
 To change what Home shows, choose **Arrange my page**. See [Home and Needs you](03-home.md).
 
-For all your tasks in one place, open **My tasks** in the side menu. Choose the **View**: **Board** (columns by status), **By project** or **Due date**. You can filter by status or project.
+For all your tasks in one place, open **My tasks** in the side menu. Choose the **View**: **Table, by due date**, **Board** (columns by status) or **By project**. You can filter by status or project.
 
 ## 3. Work on a task
 
