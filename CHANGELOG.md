@@ -44,7 +44,7 @@ ALSO CHANGED
 - The update from rc.1 no longer stops with "build_failed". Rc.1 can be updated straight to this release.
 - Building a new version on your own server is more reliable.
 - AI costs for OpenAI's newer models now include the higher price OpenAI charges for text it saves for reuse. Estimates go up slightly. Costs already recorded stay as they are.
-- Several of the libraries Kainow is built with are updated.
+- The library that sends Kainow's email has its latest security fixes, as a precaution. Several other libraries are updated too.
 
 KNOWN LIMITS
 - Reading long notes in parts, and the new OpenAI cost figures, were tested with made-up AI answers, not yet with a real AI service. Check the first long note you read this way, and compare the first month's cost with your OpenAI bill.
@@ -61,7 +61,8 @@ Every change in detail: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.3/CH
 - **"Correct…" is now "Edit/Correct this"**, on an AI proposal and on an imported task. It opens the same form as before.
 - **People and access shows each person's projects and roles (D196).** The number in the Projects column now opens into a list: each project not yet Closed, the person's role there, and whether it is on hold or starts later. Audit, Oversight and Leadership access is listed too. Search also finds a project or a role. For Enterprise Administrators only, as before; it shows no project content.
 - **OpenAI costs are no longer counted too low (D197).** GPT-5.6 and later charge 1.25 times the input price for text they save for reuse. Kainow counted it at the normal price, so the input part of a cost could read up to 20% too low. It now uses the model's cache-write price, or 1.25 times the input price where that is 0. Estimates go up slightly. Nothing to set; costs already recorded stay as they are.
-- **Small library updates**: NestJS 12.7.3, the Anthropic SDK 1.23.0, docx 9.17.0, Nodemailer 10.6.7, pg-boss 12.43.0, Vite 8.4.4, the React types 19.3.4 and CodeQL's action 4.39.7. pg-boss changes its own tables by itself when the worker starts; waiting jobs are kept. Nothing to set.
+- **The email library has its latest security fixes.** Nodemailer 10.6.8 to 10.6.11 stop a specially written address from sending an email to another domain than the one it seems to name. Kainow's own address checks gave no such case in our tests, so this is a precaution. Nothing to set.
+- **Small library updates**: NestJS 12.7.3, the Anthropic SDK 1.23.0, docx 9.17.0, Nodemailer 10.6.11, pg-boss 12.43.0, Vite 8.4.4, the React types 19.3.4 and CodeQL's action 4.39.7. pg-boss changes its own tables by itself when the worker starts; waiting jobs are kept. Nothing to set.
 
 ## 0.1.0-rc.2
 
