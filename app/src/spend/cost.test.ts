@@ -40,12 +40,11 @@ test('rejects usage that makes no sense', () => {
 
 test('a reservation for a long note and a full-length answer', () => {
   // 50,000 bytes of prompt plus the framing margin, and 8,000 output tokens.
-  const expected = costMicroMyr(
-    { inputTokens: 50_000 + PROMPT_OVERHEAD_TOKENS, cachedInputTokens: 0, outputTokens: 8_000 },
-    MVP,
-  );
+  const tokens = 50_000 + PROMPT_OVERHEAD_TOKENS;
+  // All of it may be written to the provider's cache, at 1.25 times the input price.
+  const expected = costMicroMyr({ inputTokens: tokens, cachedInputTokens: 0, cacheWriteTokens: tokens, outputTokens: 8_000 }, MVP);
   assert.equal(estimateMaxCostMicroMyr(50_000, 8_000, MVP), expected);
-  assert.equal(expected, 738_820n);
+  assert.equal(expected, 841_525n);
 });
 
 test('a reservation is never less than the real cost of anything that could fit it', () => {
@@ -98,6 +97,16 @@ test('cache writes priced at the cache-write price', () => {
     costMicroMyr({ inputTokens: 10, cachedInputTokens: 0, outputTokens: 1 }, ANTHROPIC),
     costMicroMyr({ inputTokens: 10, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 1 }, ANTHROPIC),
   );
+});
+
+test('a cache-write price of 0 counts as 1.25 times the input price, never as free (D197)', () => {
+  // 8,000 written at $2.50 + 2,000 uncached at $2 = $0.024, which is MYR 0.0984.
+  assert.equal(costMicroMyr({ inputTokens: 10_000, cachedInputTokens: 0, cacheWriteTokens: 8_000, outputTokens: 0 }, MVP), 98_400n);
+  const all = { inputTokens: 1_000, cachedInputTokens: 0, cacheWriteTokens: 1_000, outputTokens: 1 };
+  assert.ok(estimateMaxCostMicroMyr(1_000, 1, MVP) >= costMicroMyr(all, MVP), 'the estimate covers a prompt written to the cache whole');
+  // A price that does not divide evenly is rounded up.
+  const odd: Prices = { ...MVP, inputMicroUsdPerMillion: 1n, myrPerUsdMicro: 1_000_000n, outputMicroUsdPerMillion: 0n };
+  assert.equal(costMicroMyr({ inputTokens: 1_000_000, cachedInputTokens: 0, cacheWriteTokens: 1_000_000, outputTokens: 0 }, odd), 2n);
 });
 
 test('cached plus cache-write above input throws', () => {

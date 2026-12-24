@@ -8,6 +8,7 @@ import { mayDraftSummary } from '../assist.ts';
 import { type SourceKind, mayDeleteSource } from '../history.ts';
 import { DeleteAction } from './DeleteRestore.tsx';
 import { runFailureText } from '../quarantine.ts';
+import { longNoteHint, partsRead, runWord, stoppedText } from '../extractionRuns.ts';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
 import { AudiencePanel } from './AudiencePanel.tsx';
 import { AiSettingsLink } from './AiLink.tsx';
@@ -47,14 +48,6 @@ interface Detail {
   versions: VersionSummary[];
 }
 
-const STATUS_TEXT: Record<Run['status'], string> = {
-  queued: 'Waiting to start',
-  running: 'Reading the notes',
-  succeeded: 'Ready to review',
-  failed: 'Failed',
-  blocked: 'Not sent',
-};
-
 const STATUS_MEANING: Record<Run['status'], Meaning> = {
   queued: 'draft',
   running: 'planned',
@@ -71,6 +64,7 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
   const [textError, setTextError] = useState<string | null>(null);
   const [textTry, setTextTry] = useState(0);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [partsNeeded, setPartsNeeded] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -114,8 +108,10 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
 
   const loadRuns = useCallback(async () => {
     if (current === null) return;
-    const r = await api.get<{ runs: Run[] }>(`/notes/${sourceId}/versions/${current}/extractions`).catch(() => null);
-    if (r) setRuns(r.runs);
+    const r = await api.get<{ runs: Run[]; partsNeeded: number }>(`/notes/${sourceId}/versions/${current}/extractions`).catch(() => null);
+    if (!r) return;
+    setRuns(r.runs);
+    setPartsNeeded(r.partsNeeded);
   }, [sourceId, current]);
   useEffect(() => void loadRuns(), [loadRuns]);
 
@@ -126,17 +122,24 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
     return () => clearInterval(t);
   }, [active, loadRuns]);
 
-  async function extract() {
+  async function act(path: string, failure: string): Promise<boolean> {
     setStarting(true);
     setError(null);
     try {
-      await api.post(`/notes/${sourceId}/versions/${current}/extractions`);
+      await api.post(path);
       await loadRuns();
+      return true;
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not start the extraction.');
+      setError(e instanceof ApiError ? e.message : failure);
+      return false;
     } finally {
       setStarting(false);
     }
+  }
+  const extract = () => act(`/notes/${sourceId}/versions/${current}/extractions`, 'Could not start the extraction.');
+  const goOn = (runId: string) => act(`/extractions/${runId}/continue`, 'Could not continue.');
+  async function reviewFound(runId: string) {
+    if (await act(`/extractions/${runId}/review-found`, 'Could not open what was found.')) go(`#/runs/${runId}`);
   }
 
   const marked = text === null ? null : notePlace(text, place);
@@ -292,24 +295,34 @@ export function NoteDetail({ sourceId, versionNo, place }: { sourceId: string; v
         {published && src.kind !== 'discussion' && src.mayExtract !== false && (
         <Box as="aside" labelledBy="note-proposals-heading">
           <h2 id="note-proposals-heading" className="box-title">Proposals from this version</h2>
-          <Button variant="main" onClick={extract} disabled={starting || active}>
+          <Button variant={runs[0]?.resumable ? 'plain' : 'main'} onClick={() => void extract()} disabled={starting || active}>
             {active ? 'Reading the notes' : runs.length ? 'Run again' : 'Find decisions and actions'}
           </Button>
           {error && <Notice tone="error">{error}</Notice>}
           <AiSettingsLink projectId={src.projectId} show={runs[0]?.status === 'blocked'} />
+          {!active && !runs[0]?.resumable && longNoteHint(partsNeeded) && <p className="hint">{longNoteHint(partsNeeded)}</p>}
           {runs.length === 0 && <p className="hint">Kainow sends this version to an AI model, then shows each proposal beside the passage it quoted. Nothing is saved as approved until you approve it.</p>}
           <ul className="list runs">
             {runs.map((r) => (
               <li key={r.id}>
-                <StatusLabel meaning={STATUS_MEANING[r.status]} word={STATUS_TEXT[r.status]} />
+                <StatusLabel meaning={r.resumable ? 'attention' : STATUS_MEANING[r.status]} word={runWord(r)} />
                 <span className="meta">{formatWhen(r.createdAt)}{r.requestedByLabel ? ` · ${r.requestedByLabel}` : ''}</span>
                 {r.status === 'succeeded' && (
                   <>
-                    <span>{plural(r.itemCount ?? 0, 'proposal')}{r.unlocatedCount ? `, ${r.unlocatedCount} not found in the notes` : ''}</span>
+                    <span>{plural(r.itemCount ?? 0, 'proposal')}{r.unlocatedCount ? `, ${r.unlocatedCount} not found in the notes` : ''}{partsRead(r) ? `, ${partsRead(r)}` : ''}</span>
                     <ButtonLink variant="main" href={`#/runs/${r.id}`}>Review</ButtonLink>
                   </>
                 )}
-                {(r.status === 'failed' || r.status === 'blocked') && <span className="reason">{runFailureText(r.failureCode, r.failureDetail)}</span>}
+                {r.resumable && (
+                  <>
+                    <span className="reason">{stoppedText(r)}</span>
+                    <span className="actions">
+                      <Button variant={r === runs[0] ? 'main' : 'plain'} onClick={() => void goOn(r.id)} disabled={starting || active}>Continue</Button>
+                      <Button variant="quiet" onClick={() => void reviewFound(r.id)} disabled={starting || active}>Review what was found</Button>
+                    </span>
+                  </>
+                )}
+                {(r.status === 'failed' || r.status === 'blocked') && !r.resumable && <span className="reason">{runFailureText(r.failureCode, r.failureDetail)}</span>}
               </li>
             ))}
           </ul>

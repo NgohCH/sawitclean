@@ -57,13 +57,13 @@ The AI writes the due date as the notes word it, and Kainow works out the real d
 - "Needs a date: …", with the reason: no due given; no year and no meeting date; relative wording and no meeting date; a period or repeat, not a deadline; and so on.
 - "Waits on: …", when the work waits on an event rather than a date.
 
-If the notes do not give the meeting date, a banner asks for it: "The notes do not give a meeting date. Enter it to work out the due dates". The Project Manager, the Owner or a Sponsor enters it, and Kainow works the dates out again. A task that still needs a date cannot be authorised until someone chooses **Add a date** or **Correct…**.
+If the notes do not give the meeting date, a banner asks for it: "The notes do not give a meeting date. Enter it to work out the due dates". The Project Manager, the Owner or a Sponsor enters it, and Kainow works the dates out again. A task that still needs a date cannot be authorised until someone chooses **Add a date** or **Edit/Correct this**.
 
 ### Correcting a proposal
 
 The Project Manager, the Owner or a Sponsor can fix a proposal before it is authorised. They can do this while the project is Draft, Planned or Active.
 
-1. Choose **Correct…** on the proposal.
+1. Choose **Edit/Correct this** on the proposal.
 2. Change the **Type**, **Wording**, **Owner**, **Due, as worded**, or the **Due dates** (a range is fine; the latest day is the deadline). Alternatively, fill in **Or waits on an event**.
 3. Give a **Reason**. It is required when the type changes, and optional otherwise.
 4. Choose **Save**.
@@ -196,7 +196,7 @@ Tasks left out stay as proposals in the batch. Choose **Review import** again to
 
 Under **Correct, reject or withdraw a single task (N)**, each waiting row has the actions you may use (a Deputy, for example, sees **Withdraw a single task (N)**):
 
-- **Correct**: change the **Task**, **Due date** or **Assignee**, give a **Reason**, and choose **Save the correction**. The Project Manager, the Owner or a Sponsor can do this.
+- **Edit/Correct this**: change the **Task**, **Due date** or **Assignee**, give a **Reason**, and choose **Save the correction**. The Project Manager, the Owner or a Sponsor can do this.
 - **Reject**: for the Owner or a Sponsor. It asks for a **Reason**.
 - **Withdraw**: for the person who imported it, the Project Manager or a Deputy.
 

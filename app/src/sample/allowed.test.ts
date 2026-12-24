@@ -26,7 +26,7 @@ describe('what the sample project lets through', () => {
     const start = /^Not available in the sample project\. In a real project, /;
     const cases: Array<[string, string, RegExp]> = [
       ['POST', `/projects/${A}/questions`, /AI/], ['POST', `/projects/${A}/reports`, /AI/], ['POST', `/sources/${A}/summaries`, /AI/], ['POST', `/threads/${A}/analyse`, /AI/],
-      ['POST', `/threads/${A}/minutes/draft`, /AI/], ['POST', `/notes/${A}/versions/1/extractions`, /AI/], ['POST', `/questions/${A}/reanswer`, /AI/], ['POST', `/reports/${A}/regenerate`, /AI/],
+      ['POST', `/threads/${A}/minutes/draft`, /AI/], ['POST', `/notes/${A}/versions/1/extractions`, /AI/], ['POST', `/extractions/${A}/continue`, /AI/], ['POST', `/extractions/${A}/review-found`, /AI/], ['POST', `/questions/${A}/reanswer`, /AI/], ['POST', `/reports/${A}/regenerate`, /AI/],
       ['POST', `/projects/${A}/invitations`, /invite/], ['POST', `/projects/${A}/handover`, /invite/], ['POST', `/projects/${A}/members`, /invite/],
       ['POST', `/projects/${A}/notes/upload`, /file/], ['POST', `/projects/${A}/imports/preview`, /file/], ['POST', `/projects/${A}/outputs`, /file/], ['POST', `/records/tasks/${A}/evidence/upload`, /file/],
       ['GET', `/projects/${A}/export`, /download/], ['GET', `/projects/${A}/export?format=csv`, /download/], ['GET', `/projects/${A}/resources/report?format=csv`, /download/], ['GET', `/notes/${A}/versions/1/original`, /download/], ['GET', `/projects/${A}/outputs/${A}/versions/1/open`, /download/],

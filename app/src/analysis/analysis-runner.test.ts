@@ -556,6 +556,52 @@ describe('analysis runner (discussion proposals)', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await spendEntries()).map((e) => [e.request_id, e.attempt_no]), [[waiting.extraction_run_id, 1]], 'the extraction run is the spend request');
   });
 
+  test('a long discussion is read in parts: earlier messages as context, own tries, one list, nothing paid twice', async () => {
+    const author = ids.ada;
+    // 40 messages of 2,000 characters, written straight to the tables: posting them one by one takes minutes.
+    const { nos } = (await t.pool.query(`SELECT COALESCE(max(message_no), 0) AS nos FROM discussion_messages WHERE thread_id = $1`, [thread])).rows[0];
+    assert.equal(nos, 0);
+    await post(ada, 'Point 1: we ship crate 1.'.padEnd(2_000, ' x'));
+    const seed = (await t.pool.query(`SELECT to_jsonb(m) AS m, to_jsonb(v) AS v FROM discussion_messages m JOIN message_versions v ON v.message_id = m.id WHERE m.thread_id = $1`, [thread])).rows[0];
+    for (let n = 2; n <= 40; n++) {
+      const id = uuidv7();
+      const body = `Point ${n}: we ship crate ${n}.`.padEnd(2_000, ' x');
+      await t.pool.query(`INSERT INTO discussion_messages SELECT * FROM jsonb_populate_record(NULL::discussion_messages, $1::jsonb)`, [JSON.stringify({ ...seed.m, id, message_no: n, author_id: author })]);
+      await t.pool.query(`INSERT INTO message_versions SELECT * FROM jsonb_populate_record(NULL::message_versions, $1::jsonb)`, [JSON.stringify({ ...seed.v, id: uuidv7(), message_id: id, body })]);
+    }
+    const model = new FakeModel((req) => {
+      if (model.calls.length === 2) throw new ModelCallError('The AI request timed out', 'unknown', true);
+      const fresh = req.user.split('--- New messages ---')[1];
+      return answer([...fresh.matchAll(/Point (\d+): we ship crate \d+\./g)].map((m) => item(m[0], `Ship crate ${m[1]}`)));
+    });
+    const direct = new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction: new ExtractionRunner({ pool: t.pool, spend, ...aiDeps(model), clock: t.clock.now }) });
+    const id = await queueRun();
+    assert.equal(await direct.process(id, {}), 'next');
+    const between = await analysisRun(id);
+    assert.deepEqual([between.status, between.attempts], ['queued', 0]);
+    assert.equal(await direct.process(id, {}), 'retry');
+    assert.equal(await direct.process(id, {}), 'next');
+    assert.equal(await direct.process(id, {}), 'succeeded');
+    assert.equal((await analysisRun(id)).status, 'succeeded');
+    const found = await itemsOf(between.extraction_run_id);
+    assert.deepEqual(found.map((i) => i.text), Array.from({ length: 40 }, (_, i) => `Ship crate ${i + 1}`));
+    assert.match(model.calls[1].system, /^The input is part 2 of 3 .*The input is a project discussion/);
+    assert.match(model.calls[1].user, /^\[#\d+ · /, 'the messages before the part come first, as context');
+    assert.deepEqual((await spendEntries()).map((e) => [e.attempt_no, e.status]), [[1, 'confirmed'], [1, 'uncertain'], [2, 'confirmed'], [1, 'confirmed']]);
+  });
+
+  test('a message hidden between the parts of a long discussion stops the analysis before the next part', async () => {
+    for (let n = 1; n <= 9; n++) await post(ada, `Point ${n}. `.padEnd(9_000, 'x'));
+    const model = new FakeModel(() => answer([]));
+    const direct = new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction: new ExtractionRunner({ pool: t.pool, spend, ...aiDeps(model), clock: t.clock.now }) });
+    const id = await queueRun();
+    assert.equal(await direct.process(id, {}), 'next');
+    await t.pool.query(`UPDATE discussion_messages SET state = 'hidden', state_by = $2, state_at = now(), state_reason = 'x' WHERE thread_id = $1 AND message_no = 8`, [thread, ids.pm]);
+    assert.equal(await direct.process(id, {}), 'blocked');
+    assert.equal((await analysisRun(id)).failure_code, 'source_changed');
+    assert.equal(model.calls.length, 1);
+  });
+
   test('a stored transcript cannot be extracted directly', async () => {
     const pm = await t.signIn('pm@example.org');
     await post(ada, 'We decided to ship on Friday.');

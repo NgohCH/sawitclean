@@ -362,7 +362,8 @@ async function planDerived(
 /**
  * A proposal's quote in a cleaned version. Unplaced: cleaned with its cut-off edges, nothing else. Placed: its places
  * are mapped. The quote text is rewritten only when a replaced span overlaps one of its places (then it is the cleaned
- * slice, so it shows QUOTE_CHANGED_TEXT); quote_start/quote_end become its first place in the cleaned text,
+ * slice, so it shows QUOTE_CHANGED_TEXT); quote_start/quote_end become its place in the cleaned text
+ * (the first one when it no longer stands there),
  * quote_matches the count of places there, and an approved proposal's chosen_occurrence the index of the place the
  * reviewer chose, mapped (spec 7.4; migration 0008's numbering, as locateQuote).
  */
@@ -394,7 +395,9 @@ function planQuote(plan: Plan, i: Row, v: { before: string; after: string; edits
   let matches = i.quote_matches as number;
   let chosenAfter = chosen;
   if (placed && after.length > 0) {
-    ({ start, end } = after[0]);
+    // The place the proposal pointed at, where the cleaned quote still stands there; else the first.
+    const kept = after.find((p) => p.start === start && p.end === end) ?? after[0];
+    ({ start, end } = kept);
     matches = after.length;
     const at = after.findIndex((p) => p.start === intendedStart);
     chosenAfter = i.review_status === 'approved' && matches > 1 ? Math.max(at, 0) : null;

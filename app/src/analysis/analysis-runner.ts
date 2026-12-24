@@ -276,6 +276,12 @@ export class AnalysisRunner {
       await this.d.pool.query(`UPDATE analysis_runs SET status = 'queued', failure_detail = $2 WHERE id = $1 AND status IN ('queued', 'running')`, [run.id, WAITING_FOR_PLACE]);
       return 'wait';
     }
+    if (outcome === 'next') {
+      // One part of a long discussion was read; the worker sends the job again for the next one. The extraction runner has
+      // already set both rows' tries back, so the next part starts with its own.
+      await this.d.pool.query(`UPDATE analysis_runs SET status = 'queued' WHERE id = $1 AND status IN ('queued', 'running')`, [run.id]);
+      return 'next';
+    }
     const { rows } = await this.d.pool.query(
       `SELECT status, failure_code AS code, failure_detail AS detail, finished_at AS "finishedAt" FROM extraction_runs WHERE id = $1`,
       [run.extractionRunId],

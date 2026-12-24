@@ -42,6 +42,14 @@ export const DISCUSSION_PREAMBLE =
   'Propose items only from the messages after the line "--- New messages ---"; the messages before that line are earlier context. ' +
   'Quote only message text, never a header line.';
 
+/**
+ * Put before the other instructions when a long text is read in parts (extraction/parts.ts). A text read whole is sent
+ * without it, so its request is the one the assessment runs check.
+ */
+export const partPreamble = (part: number, of: number): string =>
+  `The input is part ${part} of ${of} of one longer text; the other parts are read separately. ` +
+  'It may start or stop in the middle of a topic. Report only what this part itself states, and give meeting_date only if this part states it.';
+
 /** The most the model may write in one answer. It is also the output part of every spend reservation. */
 export const MAX_OUTPUT_TOKENS = 8000;
 

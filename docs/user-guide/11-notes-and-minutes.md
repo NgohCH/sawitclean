@@ -73,6 +73,22 @@ If the run cannot go ahead, it says why. For example:
 
 Members and grant holders also see the button, but Kainow refuses them.
 
+### Long notes
+
+A note of more than 50,000 characters (about 8,000 words) is too long for one AI request, so Kainow reads it in parts of about 30,000 characters. The page says so first: "This note is long. Kainow will read it in about 6 parts. Each part uses some of the AI allowance." You do nothing differently. All the proposals come together in one list, each beside its passage in the full note.
+
+- The run shows where it is: "Reading the notes · part 3 of 6". The parts are read one after another, so a long note takes several minutes. You can leave the page.
+- The same point made in two distant places of the note may be proposed twice. Kainow leaves out a repeat only when it is clearly the same one. Reject the one you do not need.
+- When the parts give different meeting dates, Kainow leaves the date for you to give.
+- A shorter note with very many decisions and actions may also be read in parts.
+
+If the reading stops partway, for example because the AI allowance runs out, the finished parts are kept. "Stopped after 4 of 6 parts. Not enough of the project AI allowance is left. What was found so far is kept." You can then choose:
+
+- **Continue**: reads only the remaining parts. What was already read is not paid for again. The rest counts towards the allowance of the person who presses it.
+- **Review what was found**: opens the proposals found so far. The run ends there and is marked, for example "read 4 of 6 parts". To read the rest, you have to run the whole note again.
+
+**Run again** always reads the whole note from the start and uses the allowance for every part.
+
 ## Who can read a note
 
 **Change who can read** is for the Project Manager, the Owner or a Sponsor, while the project is open. A Deputy cannot change it.
@@ -117,6 +133,9 @@ To restore it, go to the project's **Overview**, then **History**, then **Deleti
 > **Kainow says:** "A submission is analysed only after a reviewer publishes it."
 
 > **Kainow says:** "An extraction of this version is already queued or running"
+
+> **Kainow says:** "This run has no finished parts to go on from. Run the whole note again."\
+> **Why:** someone else has already continued it or opened what was found, or a secret was removed from the note since, so the parts no longer match its text.
 
 > **Kainow says:** "Only the Project Manager, Owner or a Sponsor can change who may read this, and not while the project is Deferred or Closed."
 

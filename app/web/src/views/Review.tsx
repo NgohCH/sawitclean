@@ -19,6 +19,7 @@ import { type EditFields, blocksApproval, dueLine, editFormFrom, formatDay } fro
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
+import { incompleteText } from '../extractionRuns.ts';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
@@ -348,6 +349,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         {keysHint(view.permissions)}
       </p>
       {view.permissions.note && <Notice tone="warning" live={false}>{view.permissions.note}</Notice>}
+      {incompleteText(view.run.parts) && <Notice tone="warning" live={false}>{incompleteText(view.run.parts)}</Notice>}
       {missing && <Notice tone="warning">That proposal is not in this run.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
@@ -475,7 +477,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               {editing?.id === item.id ? (
                 <form
                   className="edit-form correction-panel"
-                  aria-label={`Correct proposal ${n + 1} of ${items.length}`}
+                  aria-label={`Edit/Correct proposal ${n + 1} of ${items.length}`}
                   onSubmit={(e) => {
                     e.preventDefault();
                     void saveEdit();
@@ -571,7 +573,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     setEditing({ id: item.id, ...editFormFrom(item), focusDue: false, kind: item.kind, reason: '' });
                   }}
                 >
-                  Correct…<span className="visually-hidden"> proposal {n + 1} of {items.length}</span>
+                  Edit/Correct this<span className="visually-hidden"> proposal {n + 1} of {items.length}</span>
                 </Button>
               )}
               {(() => {

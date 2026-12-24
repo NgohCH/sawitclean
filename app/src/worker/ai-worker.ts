@@ -103,6 +103,11 @@ async function handle(boss: PgBoss, runners: AiRunners, pool: Pool, job: JobWith
       await sendAgain(boss, pool, job, kind, id, 'wait');
       return;
     }
+    if (outcome === 'next') {
+      // One part of a long text was read. The next part is a job of its own, behind the requests already waiting.
+      await sendAgain(boss, pool, job, kind, id, 'next');
+      return;
+    }
     if (outcome === 'retry') {
       // The run is already back to 'queued'. On pg-boss's last try a throw would leave it queued for ever, so the job is
       // sent again instead; the runner ends the request when its attempts are used.
@@ -129,16 +134,17 @@ async function countedAttempts(pool: Pool, kind: Kind, id: string): Promise<numb
 
 /**
  * Sends the job again under the same singletonKey (the ai queue's standard policy accepts it while this job is still
- * active). After a wait it carries `resume`, so the claim does not count the attempt again; after a retry it does not.
+ * active). After a wait it carries `resume`, so the claim does not count the attempt again; after a retry it does not. The next part of a long
+ * text starts at once.
  */
-async function sendAgain(boss: PgBoss, pool: Pool, job: JobWithMetadata<AiJob>, kind: Kind, id: string, why: 'wait' | 'retry'): Promise<void> {
+async function sendAgain(boss: PgBoss, pool: Pool, job: JobWithMetadata<AiJob>, kind: Kind, id: string, why: 'wait' | 'retry' | 'next'): Promise<void> {
   const { resume: _old, ...data } = job.data;
   const resume = why === 'wait' ? await countedAttempts(pool, kind, id) : undefined;
   const sent = await boss.send(QUEUES.ai, resume === undefined ? data : { ...data, resume }, {
     ...JOB_OPTIONS,
     singletonKey: id,
     priority: job.priority,
-    startAfter: why === 'wait' ? WAIT_AGAIN_SECONDS : JOB_OPTIONS.retryDelay,
+    startAfter: why === 'wait' ? WAIT_AGAIN_SECONDS : why === 'next' ? 0 : JOB_OPTIONS.retryDelay,
   });
   if (!sent) throw new Error(`${kind} ${id}: the job queue did not accept the job sent again`);
 }

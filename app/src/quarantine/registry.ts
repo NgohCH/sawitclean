@@ -269,6 +269,16 @@ const TABLES: TableDef[] = [
     items: each(VERSION_KINDS, (k) => `t.source_version_id IN (${VERSIONS[k]})`),
   },
   {
+    // The kept answers of a long text read in parts, until its proposals are saved (extraction/parts-store.ts): wording
+    // and quotes taken from the note, so they are cleaned with it.
+    table: 'extraction_parts',
+    from: 'extraction_parts t JOIN extraction_runs r ON r.id = t.run_id JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id',
+    project: `s.project_id ${P}`,
+    owner: { kind: NOT_TRANSCRIPT('s.kind'), id: 'v.source_id' },
+    json: ['answer'],
+    items: each(VERSION_KINDS, (k) => `r.source_version_id IN (${VERSIONS[k]})`),
+  },
+  {
     // AI proposals. A proposal's own text belongs to it; from a source (or transcript, minutes, summary) only the
     // quote is taken, so only the quote is derived from those items (spec 7.4). The proposal text, if it repeats
     // the secret, is found by findPlaces as a copy.
@@ -562,11 +572,12 @@ const TABLES: TableDef[] = [
   },
   {
     // The provider's error text for a failed or uncertain call (ai/guarded-call.ts). request_id is an AI request,
-    // an extraction run or an analysis run.
+    // an extraction run (or one part of it) or an analysis run.
     table: 'ai_spend_entries',
     project: `${ID} IN (SELECT project_id FROM ai_requests WHERE id = t.request_id
                  UNION ALL SELECT s.project_id FROM extraction_runs er JOIN source_versions v ON v.id = er.source_version_id
-                             JOIN sources s ON s.id = v.source_id WHERE er.id = t.request_id
+                             JOIN sources s ON s.id = v.source_id
+                            WHERE er.id = t.request_id OR er.id IN (SELECT ep.run_id FROM extraction_parts ep WHERE ep.id = t.request_id)
                  UNION ALL SELECT th.project_id FROM analysis_runs ar JOIN discussion_threads th ON th.id = ar.thread_id
                             WHERE ar.id = t.request_id)`,
     text: ['note'],
@@ -1137,6 +1148,9 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'extraction_item_edits.kind': ENUM,
   'extraction_items.kind': ENUM,
   'extraction_items.review_status': ENUM,
+  'extraction_parts.model_id': 'the configured model name copied from organisation settings',
+  'extraction_parts.status': ENUM,
+  'extraction_parts.text_sha256': HASH,
   'extraction_runs.failure_code': ENUM,
   'extraction_runs.model_id': 'the configured model name copied from organisation settings',
   'extraction_runs.status': ENUM,

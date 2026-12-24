@@ -736,7 +736,7 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
   await boardsAndLook(page, theme, width);
   // The review's correction panel open (on the proposal that has not been corrected yet).
   await goFresh(page, `#/runs/${runId}`);
-  if (!(await clickButton(page, 'Correct…'))) throw new Error('no Correct… button on the review');
+  if (!(await clickButton(page, 'Edit/Correct this'))) throw new Error('no Edit/Correct this button on the review');
   await wait(300);
   await check(`${theme}: review, correction panel open`, page);
   // The organisation colour form with a colour Kainow refuses (it cannot carry white text).
