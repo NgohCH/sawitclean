@@ -4,6 +4,56 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0-rc.3
+
+LOOK AND FEEL: ONLY SMALL CHANGES. Coming from rc.2, there is nothing new to learn before you approve this update.
+- The button "Correct..." is now "Edit/Correct this", on AI proposals and on imported tasks. It opens the same form.
+- On People and access, the number under Projects opens a list of that person's projects and roles.
+- The page of a long note shows how many parts the AI will read, and which part it is reading.
+- Coming straight from rc.1? Then every page also gets the new look of rc.2. Read the rc.2 notes and tell people first.
+
+HOW URGENT: INSTALL SOON if you use AI on long notes, or if you use OpenAI. Otherwise it can wait for a quiet time.
+- Long notes: until you update, a very long note can fail on every try, and each try costs money.
+- OpenAI: until you update, Kainow can show AI costs lower than what OpenAI charges.
+- If you wait, everything else keeps working as it does now.
+
+NEW: AI READS LONG NOTES IN PARTS
+- A note of more than 50,000 characters is read in parts, and the proposals come together in one list.
+- If reading stops partway, the finished parts are kept. "Continue" reads only the rest. "Review what was found" opens the proposals so far, marked as incomplete.
+- Each part is a separate, paid request to the AI service, within the spending limits you already set.
+- Long discussions are read in the same way.
+
+NEW: SEE WHO WORKS ON WHAT
+- Enterprise Administrators can open each person's projects and roles on People and access. Audit, Oversight and Leadership access is listed too.
+- Search there also finds a project or a role. Type a project's name to see everyone in it.
+- It shows names and roles only, never what is inside a project.
+
+BEFORE YOU UPDATE
+- Have a successful backup less than 24 hours old, and at least 4 GB free on the server's disk above Kainow's safe level.
+- Choose a quiet time and keep the suggested 30 minutes. Kainow pauses changes, makes a backup, and is then unavailable until the new version has started and passed its checks.
+- No new setting is needed. The update adds to the database by itself and changes no existing records.
+- From rc.2, the server normally downloads the new version ready-made. From rc.1, the server builds it beforehand, while Kainow keeps running, which can take up to an hour.
+
+AFTER YOU UPDATE
+- Coming from rc.2: nothing to do.
+- Coming straight from rc.1 with Kainow's own HTTPS proxy: the updater does not replace the proxy, and the older one has known security weaknesses. In the Kainow folder on the server, run: docker compose --profile proxy up -d --build
+
+ALSO CHANGED
+- The update from rc.1 no longer stops with "build_failed". Rc.1 can be updated straight to this release.
+- Building a new version on your own server is more reliable.
+- AI costs for OpenAI's newer models now include the higher price OpenAI charges for text it saves for reuse. Estimates go up slightly. Costs already recorded stay as they are.
+- The library that sends Kainow's email has its latest security fixes, as a precaution. Several other libraries are updated too.
+
+KNOWN LIMITS
+- Reading long notes in parts, and the new OpenAI cost figures, were tested with made-up AI answers, not yet with a real AI service. Check the first long note you read this way, and compare the first month's cost with your OpenAI bill.
+- Docker has not yet fixed seven known weaknesses in Docker Compose, which the updater contains. Kainow runs it only as a command on the server and never offers it to the network.
+
+Every change in detail: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.3/CHANGELOG.md
+
+## Details of 0.1.0-rc.3
+
 - **Updates can be built on the server again.** The build used an option that the Docker tools inside the updater do not know, so the update from v0.1.0-rc.1 to v0.1.0-rc.2 stopped before installing, with `build_failed` and nothing changed. The build no longer uses it, so the updaters of rc.1 and rc.2 can build this release. Two automatic checks guard this, one of them by building a release from inside the updater.
 - **AI finds decisions and actions in long notes too (D195).** A note of more than 50,000 characters is now read in parts of about 30,000 characters, and the proposals come together in one list. Before, the AI's answer was cut off, so a long note failed on every try and each try was paid for. The note page says beforehand how many parts there are, and shows which one is being read. When reading stops partway (the allowance runs out, or the AI service does not answer), the finished parts are kept: **Continue** reads only the rest, and **Review what was found** opens the proposals so far, marked as incomplete. Every part is an AI request of its own, within the same limits. Shorter notes are read in one request as before; only when that answer is cut off are they read in halves instead of being asked for again. Long discussions are read in parts in the same way.
 - Migration 0069 (the parts of a long note). Nothing to set.
@@ -11,7 +61,8 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 - **"Correct…" is now "Edit/Correct this"**, on an AI proposal and on an imported task. It opens the same form as before.
 - **People and access shows each person's projects and roles (D196).** The number in the Projects column now opens into a list: each project not yet Closed, the person's role there, and whether it is on hold or starts later. Audit, Oversight and Leadership access is listed too. Search also finds a project or a role. For Enterprise Administrators only, as before; it shows no project content.
 - **OpenAI costs are no longer counted too low (D197).** GPT-5.6 and later charge 1.25 times the input price for text they save for reuse. Kainow counted it at the normal price, so the input part of a cost could read up to 20% too low. It now uses the model's cache-write price, or 1.25 times the input price where that is 0. Estimates go up slightly. Nothing to set; costs already recorded stay as they are.
-- **Small library updates**: NestJS 12.7.3, the Anthropic SDK 1.23.0, docx 9.17.0, Nodemailer 10.6.7, pg-boss 12.43.0, Vite 8.4.4, the React types 19.3.4 and CodeQL's action 4.39.7. pg-boss changes its own tables by itself when the worker starts; waiting jobs are kept. Nothing to set.
+- **The email library has its latest security fixes.** Nodemailer 10.6.8 to 10.6.11 stop a specially written address from sending an email to another domain than the one it seems to name. Kainow's own address checks gave no such case in our tests, so this is a precaution. Nothing to set.
+- **Small library updates**: NestJS 12.7.3, the Anthropic SDK 1.23.0, docx 9.17.0, Nodemailer 10.6.11, pg-boss 12.43.0, Vite 8.4.4, the React types 19.3.4 and CodeQL's action 4.39.7. pg-boss changes its own tables by itself when the worker starts; waiting jobs are kept. Nothing to set.
 
 ## 0.1.0-rc.2
 
