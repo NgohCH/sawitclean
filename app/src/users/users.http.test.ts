@@ -67,17 +67,41 @@ describe('people over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(users.map((u: any) => [u.email, u.status, u.role]), [[EMAIL, 'active', 'enterprise_administrator'], ['second@example.org', 'active', 'enterprise_administrator']]);
   });
 
-  test('each person carries how many projects they work in today: not Closed, and only an Active role counts (D180)', async () => {
+  test('each person carries their roles and access by project: not Closed, not ended, and never the project content (D196)', async () => {
     const member = await seedUser(pool, 'member@example.org');
     const gone = await seedUser(pool, 'gone@example.org');
-    await seedProject(pool, { status: 'active', members: [{ userId: adminId, role: 'pm' }, { userId: member, role: 'member' }, { userId: gone, role: 'member', revoked: true }] });
-    await seedProject(pool, { status: 'planned', members: [{ userId: adminId, role: 'pm' }, { userId: adminId, role: 'owner' }, { userId: member, role: 'member', startsOn: '2026-12-01' }] });
+    const held = await seedUser(pool, 'held@example.org');
+    const alpha = await seedProject(pool, { name: 'Alpha', status: 'active', members: [{ userId: adminId, role: 'pm' }, { userId: member, role: 'member' }, { userId: gone, role: 'member', revoked: true }, { userId: held, role: 'member' }] });
+    await pool.query(`UPDATE memberships SET held_at = '2026-11-08T00:00:00Z' WHERE user_id = $1`, [held]);
+    const beta = await seedProject(pool, { name: 'Beta', status: 'planned', members: [{ userId: adminId, role: 'pm' }, { userId: adminId, role: 'owner' }, { userId: member, role: 'member', startsOn: '2026-12-01' }] });
     await seedProject(pool, { status: 'closed', members: [{ userId: adminId, role: 'pm' }, { userId: member, role: 'member' }] });
+    const grant = (projectId: string, userId: string, kind: string, decision: string | null, expiresOn = '2026-12-01') =>
+      pool.query(
+        `INSERT INTO access_grants (id, project_id, user_id, kind, purpose, scope, starts_on, expires_on, requested_by, requested_at, decision)
+         VALUES (gen_random_uuid(), $1, $2, $3, 'Check', 'All', '2026-11-01', $4, $5, now(), $6)`,
+        [projectId, userId, kind, expiresOn, adminId, decision],
+      );
+    await grant(beta, member, 'audit', 'approved');
+    await grant(alpha, member, 'audit', null); // still waiting for a decision
+    await grant(alpha, gone, 'oversight', 'approved', '2026-11-08'); // ended yesterday
+    await grant(alpha, held, 'oversight', 'approved');
+    for (const expiresOn of [null, '2026-11-08']) {
+      const { rows } = await pool.query(
+        `INSERT INTO leadership_grants (id, user_id, scope_kind, starts_on, expires_on, reason, granted_by, granted_at)
+         VALUES (gen_random_uuid(), $1, 'projects', '2026-11-01', $2, 'Summary', $3, now()) RETURNING id`,
+        [held, expiresOn, adminId],
+      );
+      await pool.query(`INSERT INTO leadership_grant_projects (grant_id, project_id) VALUES ($1, $2)`, [rows[0].id, alpha]);
+    }
     const { users } = (await api('GET', '/users')).body;
-    const count = (email: string) => users.find((u: any) => u.email === email).projects;
-    assert.equal(count(EMAIL), 2, 'two roles in one project count once; a Closed project does not count');
-    assert.equal(count('member@example.org'), 1, 'a role that starts later does not count yet');
-    assert.equal(count('gone@example.org'), 0, 'a revoked role does not count');
+    const roles = (email: string) => users.find((u: any) => u.email === email).access.map((a: any) => [a.projectName, a.as, a.state]);
+    assert.deepEqual(roles(EMAIL).sort(), [['Alpha', 'pm', 'active'], ['Beta', 'owner', 'active'], ['Beta', 'pm', 'active']], 'every role; none in a Closed project');
+    assert.deepEqual(roles('member@example.org'), [['Alpha', 'member', 'active'], ['Beta', 'member', 'scheduled'], ['Beta', 'audit', 'active']], 'by project; a later start says so');
+    assert.deepEqual(roles('gone@example.org'), [], 'a revoked role is not listed');
+    assert.deepEqual(roles('held@example.org'), [['Alpha', 'member', 'on_hold'], ['Alpha', 'oversight', 'suspended']], 'a role On Hold also stops access there');
+    const heldRow = users.find((u: any) => u.email === 'held@example.org');
+    assert.deepEqual(heldRow.leadership, [{ scopeKind: 'projects', names: ['Alpha'], state: 'active' }], 'an ended Leadership access is not listed');
+    assert.deepEqual(Object.keys(heldRow.access[0]).sort(), ['as', 'projectId', 'projectName', 'state'], 'names, roles and states only');
   });
 
   test('a disabled person can be enabled again, which is audited, clears any lock and is safe to repeat', async () => {

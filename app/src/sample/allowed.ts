@@ -12,7 +12,7 @@ const pattern = (...paths: string[]): RegExp => new RegExp(`^/(?:${paths.join('|
 /** Refused with a word on what they do in a real project. Looked at before the lists below. */
 const EXPLAINED: ReadonlyArray<[method: 'GET' | 'CHANGE' | 'ANY', paths: RegExp, message: string]> = [
   ['CHANGE', pattern(
-    'projects/ID/(?:questions|reports)', 'projects/ID/ai/.+', '(?:sources|threads)/ID/summaries', 'threads/ID/(?:analyse|analyse-selected|minutes/draft)', 'notes/ID/versions/\\d+/extractions',
+    'projects/ID/(?:questions|reports)', 'projects/ID/ai/.+', '(?:sources|threads)/ID/summaries', 'threads/ID/(?:analyse|analyse-selected|minutes/draft)', 'notes/ID/versions/\\d+/extractions', 'extractions/ID/(?:continue|review-found)',
     'questions/ID/reanswer', 'reports/ID/regenerate',
   ), inReal('AI works on this and shows its sources. The sample shows finished AI results.')],
   ['CHANGE', pattern('projects/ID/(?:invitations(?:/check)?|handover|members|grants|role-requests)', 'invitations/.+'), inReal('this is how you invite people and give them roles.')],

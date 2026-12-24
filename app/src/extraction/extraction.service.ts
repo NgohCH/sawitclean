@@ -18,6 +18,8 @@ import { activeMembershipSql } from '../projects/access-sql';
 import { ROLE_LABEL } from '../projects/matrix';
 import { type ProjectRole, todayUtc8 } from '../projects/membership';
 import { type DueReading, type ReviewerDue, isCalendarDate, readDue } from './due';
+import { partsNeeded } from './parts';
+import { insertParts, liveParts, saveFromParts } from './parts-store';
 import { EXTRACTION_QUEUE, type ExtractionQueue } from './queue';
 
 export const AUTHORISED_MESSAGE = 'This proposal has been authorised; its record changes only through an amendment.';
@@ -144,11 +146,30 @@ const RUN_COLUMNS = `id, source_version_id AS "sourceVersionId", status, failure
   attempts, item_count AS "itemCount", unlocated_count AS "unlocatedCount", model_id AS "modelId",
   created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"`;
 
+const RUN_COLUMNS_OF_R = RUN_COLUMNS.split(',').map((c) => 'r.' + c.trim()).join(', ');
+
 /** Who asked for a run, for display: the person's name, or why the system started it. Run table aliased r. */
 const REQUESTER_LABEL = `${triggerLabelSql(
   `COALESCE((SELECT ar.trigger FROM analysis_runs ar WHERE ar.extraction_run_id = r.id LIMIT 1), r.trigger)`,
   `(SELECT ${markedNameSql('ru')} FROM users ru WHERE ru.id = r.requested_by)`,
 )} AS "requestedByLabel"`;
+
+/** Failures after which the parts already read are of no use: the note itself has to change, or is gone. */
+const NOT_RESUMABLE = `'credential_detected', 'source_deleted'`;
+
+/**
+ * SQL: run `r` of version `v` stopped with parts of the note already read, whose answers are kept and still fit the text.
+ * A discussion is analysed again from its messages instead.
+ */
+const RESUMABLE = `(r.status IN ('failed', 'blocked') AND r.trigger <> 'discussion' AND r.failure_code NOT IN (${NOT_RESUMABLE})
+  AND EXISTS (SELECT 1 FROM extraction_parts ep WHERE ep.run_id = r.id AND ep.answer IS NOT NULL AND ep.text_sha256 = v.text_sha256))`;
+
+/** How far a run read in parts has come (null for one read whole), and whether it can go on from there. Run r of version v. */
+const PARTS_COLUMNS = `(SELECT json_build_object('done', count(*) FILTER (WHERE ep.status = 'done'), 'total', count(*)) FROM extraction_parts ep
+   WHERE ep.run_id = r.id AND ep.status IN ('waiting', 'done') HAVING count(*) > 0) AS parts, ${RESUMABLE} AS resumable`;
+
+export const ALREADY_RUNNING = 'An extraction of this version is already queued or running';
+export const NOTHING_KEPT = 'This run has no finished parts to go on from. Run the whole note again.';
 
 /** One extraction run as the project's Proposals tab lists it (11a spec 6.3). */
 export interface ProposalRun {
@@ -292,13 +313,19 @@ export class ExtractionService {
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
       if ((err as { code?: string }).code === '23505') {
-        throw new ConflictException('An extraction of this version is already queued or running');
+        throw new ConflictException(ALREADY_RUNNING);
       }
       throw err;
     } finally {
       client.release();
     }
 
+    await this.enqueue(runId);
+    return this.getRun(runId);
+  }
+
+  /** Hands a run a person asked for to the worker; when the queue does not take it, the run ends as failed. */
+  private async enqueue(runId: string): Promise<void> {
     try {
       await this.queue.enqueue(runId, { explicit: true });
     } catch {
@@ -308,6 +335,77 @@ export class ExtractionService {
         [runId, this.now()],
       );
       throw new ServiceUnavailableException('The extraction could not be queued. Try again shortly.');
+    }
+  }
+
+  /**
+   * Goes on with a run that stopped partway through a long note: only the parts not yet read are read, on behalf of the
+   * person who asks now (their right and their allowance count). The part it stopped at starts with new tries.
+   */
+  async continueRun(runId: string, actorUserId: string) {
+    const at = this.now();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const run = (
+        await client.query<{ resumable: boolean; requestedBy: string | null; code: string }>(
+          `SELECT ${RESUMABLE} AS resumable, r.requested_by AS "requestedBy", r.failure_code AS code
+             FROM extraction_runs r JOIN source_versions v ON v.id = r.source_version_id WHERE r.id = $1 FOR UPDATE OF r`,
+          [runId],
+        )
+      ).rows[0];
+      if (!run?.resumable) throw new ConflictException(NOTHING_KEPT);
+      const parts = await liveParts(client, runId);
+      const next = parts.find((p) => p.status === 'waiting');
+      if (next) {
+        // Spending is recorded per request id and try, so new tries need a new row; the old one keeps what was spent on it.
+        await client.query(`UPDATE extraction_parts SET status = 'replaced' WHERE id = $1`, [next.id]);
+        await insertParts(client, runId, [next], next.textSha256, at);
+      }
+      await client.query(
+        `UPDATE extraction_runs SET status = 'queued', requested_by = $2, attempts = 0, failure_code = NULL, failure_detail = NULL, finished_at = NULL WHERE id = $1`,
+        [runId, actorUserId],
+      );
+      await writeAudit(client, {
+        at,
+        action: 'extraction.continued',
+        actorUserId,
+        subjectType: 'extraction_run',
+        subjectId: runId,
+        detail: { partsRead: parts.filter((p) => p.status === 'done').length, partsTotal: parts.length, stoppedBy: run.code, previousRequester: run.requestedBy },
+      });
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if ((err as { code?: string }).code === '23505') throw new ConflictException(ALREADY_RUNNING);
+      throw err;
+    } finally {
+      client.release();
+    }
+    await this.enqueue(runId);
+    return this.getRun(runId);
+  }
+
+  /** Opens the proposals of the parts read before a run stopped. The run ends there; its parts say that it is incomplete. */
+  async reviewFound(runId: string, actorUserId: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const run = (
+        await client.query<{ resumable: boolean; projectId: string }>(
+          `SELECT ${RESUMABLE} AS resumable, s.project_id AS "projectId"
+             FROM extraction_runs r JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id WHERE r.id = $1`,
+          [runId],
+        )
+      ).rows[0];
+      const saved = run?.resumable && (await saveFromParts(client, { runId, projectId: run.projectId, actorUserId, at: this.now(), from: ['failed', 'blocked'] }));
+      if (saved !== 'saved') throw new ConflictException(NOTHING_KEPT);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
     }
     return this.getRun(runId);
   }
@@ -333,7 +431,7 @@ export class ExtractionService {
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);
-      if ((err as { code?: string }).code === '23505') throw new ConflictException('An extraction of this version is already queued or running');
+      if ((err as { code?: string }).code === '23505') throw new ConflictException(ALREADY_RUNNING);
       throw err;
     } finally {
       client.release();
@@ -352,7 +450,7 @@ export class ExtractionService {
   }
 
   async getRun(runId: string) {
-    const run = await this.pool.query(`SELECT ${RUN_COLUMNS}, ${REQUESTER_LABEL} FROM extraction_runs r WHERE r.id = $1`, [runId]);
+    const run = await this.pool.query(`SELECT ${RUN_COLUMNS_OF_R}, ${PARTS_COLUMNS}, ${REQUESTER_LABEL} FROM extraction_runs r JOIN source_versions v ON v.id = r.source_version_id WHERE r.id = $1`, [runId]);
     if (!run.rows[0]) throw new NotFoundException();
     const meeting = await this.meetingDateFor(this.pool, runId);
     const items = await this.pool.query(
@@ -553,7 +651,7 @@ export class ExtractionService {
 
   async listForVersion(sourceId: string, versionNo: number) {
     const { rows } = await this.pool.query(
-      `SELECT ${RUN_COLUMNS.split(',').map((c) => 'r.' + c.trim()).join(', ')}, ${REQUESTER_LABEL}
+      `SELECT ${RUN_COLUMNS_OF_R}, ${PARTS_COLUMNS}, ${REQUESTER_LABEL}
          FROM extraction_runs r
          JOIN source_versions v ON v.id = r.source_version_id
          JOIN sources s ON s.id = v.source_id
@@ -561,7 +659,12 @@ export class ExtractionService {
         ORDER BY r.created_at DESC, r.id DESC`,
       [sourceId, versionNo],
     );
-    return { runs: rows };
+    const version = await this.pool.query<{ chars: number }>(
+      `SELECT v.char_count AS chars FROM source_versions v JOIN sources s ON s.id = v.source_id WHERE v.source_id = $1 AND v.version_no = $2 AND s.status = 'active'`,
+      [sourceId, versionNo],
+    );
+    // In how many parts this version would be read, so the page can say so before anyone starts it.
+    return { runs: rows, partsNeeded: partsNeeded(version.rows[0]?.chars ?? 0) };
   }
 
   /**

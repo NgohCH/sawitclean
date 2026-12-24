@@ -305,6 +305,12 @@ export interface VersionSummary {
 
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'blocked';
 
+/** How far the reading of a long note in parts has come. */
+export interface RunParts {
+  done: number;
+  total: number;
+}
+
 export interface Run {
   id: string;
   sourceVersionId: string;
@@ -316,6 +322,10 @@ export interface Run {
   unlocatedCount: number | null;
   createdAt: string;
   finishedAt: string | null;
+  /** null for a run that reads the note whole. A finished run with parts left was opened for review early. */
+  parts: RunParts | null;
+  /** Stopped partway with the finished parts kept: it can be continued, or what was found can be reviewed. */
+  resumable: boolean;
   /** Who asked for this run, or why it started automatically. */
   requestedByLabel?: string;
   /** The meeting date in force: the reviewer's for this version, else the one in the notes. */

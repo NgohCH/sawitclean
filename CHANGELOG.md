@@ -4,7 +4,14 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 ## Unreleased
 
-Nothing yet.
+- **Updates can be built on the server again.** The build used an option that the Docker tools inside the updater do not know, so the update from v0.1.0-rc.1 to v0.1.0-rc.2 stopped before installing, with `build_failed` and nothing changed. The build no longer uses it, so the updaters of rc.1 and rc.2 can build this release. Two automatic checks guard this, one of them by building a release from inside the updater.
+- **AI finds decisions and actions in long notes too (D195).** A note of more than 50,000 characters is now read in parts of about 30,000 characters, and the proposals come together in one list. Before, the AI's answer was cut off, so a long note failed on every try and each try was paid for. The note page says beforehand how many parts there are, and shows which one is being read. When reading stops partway (the allowance runs out, or the AI service does not answer), the finished parts are kept: **Continue** reads only the rest, and **Review what was found** opens the proposals so far, marked as incomplete. Every part is an AI request of its own, within the same limits. Shorter notes are read in one request as before; only when that answer is cut off are they read in halves instead of being asked for again. Long discussions are read in parts in the same way.
+- Migration 0069 (the parts of a long note). Nothing to set.
+- **Building on the server makes each image once.** Three services built the same image at the same time and could clash, which failed the build of an update now and then. `compose.yaml` now has one service build each image. Nothing to set.
+- **"Correct…" is now "Edit/Correct this"**, on an AI proposal and on an imported task. It opens the same form as before.
+- **People and access shows each person's projects and roles (D196).** The number in the Projects column now opens into a list: each project not yet Closed, the person's role there, and whether it is on hold or starts later. Audit, Oversight and Leadership access is listed too. Search also finds a project or a role. For Enterprise Administrators only, as before; it shows no project content.
+- **OpenAI costs are no longer counted too low (D197).** GPT-5.6 and later charge 1.25 times the input price for text they save for reuse. Kainow counted it at the normal price, so the input part of a cost could read up to 20% too low. It now uses the model's cache-write price, or 1.25 times the input price where that is 0. Estimates go up slightly. Nothing to set; costs already recorded stay as they are.
+- **Small library updates**: NestJS 12.7.3, the Anthropic SDK 1.23.0, docx 9.17.0, Nodemailer 10.6.7, pg-boss 12.43.0, Vite 8.4.4, the React types 19.3.4 and CodeQL's action 4.39.7. pg-boss changes its own tables by itself when the worker starts; waiting jobs are kept. Nothing to set.
 
 ## 0.1.0-rc.2
 

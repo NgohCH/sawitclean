@@ -15,7 +15,7 @@ import { Button } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { Box } from '../ui/Box.tsx';
-import { type AccessFilter, NO_ACCESS_FILTER, accessCounts, filterPeople, projectsText, shownText } from '../peopleAccess.ts';
+import { type AccessFilter, type PersonAccess, type PersonLeadership, NO_ACCESS_FILTER, accessCounts, accessText, filterPeople, leadershipText, projectCount, projectsText, shownText } from '../peopleAccess.ts';
 
 interface Person {
   id: string;
@@ -29,8 +29,8 @@ interface Person {
   lastSignInAt?: string | null;
   lastSecondCheck?: 'confirmed' | 'not_reported' | null;
   identities?: { provider: string; linkedAt: string }[];
-  /** Projects not yet Closed in which they hold an Active role today. */
-  projects?: number;
+  access?: PersonAccess[];
+  leadership?: PersonLeadership[];
 }
 
 type Act = { person: Person; kind: 'mark' } | { person: Person; kind: 'unlink'; provider: string };
@@ -177,7 +177,31 @@ export function People({ meId }: { meId: string }) {
     { key: 'email', header: 'Email', sortValue: (p) => p.email.toLowerCase(), cell: (p) => p.email },
     { key: 'role', header: 'Role', sortValue: (p) => p.role, cell: (p) => (p.role === 'enterprise_administrator' ? 'Administrator' : 'Member') },
     { key: 'department', header: 'Department', sortValue: (p) => p.department?.name.toLowerCase() ?? '', cell: (p) => departmentName(p.department) },
-    { key: 'projects', header: 'Projects', note: 'Working in today', sortValue: (p) => p.projects ?? -1, cell: (p) => projectsText(p.projects) },
+    {
+      key: 'projects',
+      header: 'Projects',
+      note: 'And their roles',
+      sortValue: projectCount,
+      // A count first, as in All projects; the projects and roles are one step away, in the row (D196).
+      cell: (p) =>
+        projectsText(p) === 'None' ? (
+          'None'
+        ) : (
+          <details className="row-more">
+            <summary>
+              {projectsText(p)}<span className="visually-hidden">: show the projects and roles of {p.displayName}</span>
+            </summary>
+            <ul className="plain">
+              {(p.access ?? []).map((a, i) => (
+                <li key={i}>
+                  <a href={`#/projects/${a.projectId}/people`}>{a.projectName}</a> <span className="meta">({accessText(a)})</span>
+                </li>
+              ))}
+              {(p.leadership ?? []).map((l, i) => <li key={`l${i}`}><a href="#/leadership-grants">{leadershipText(l)}</a></li>)}
+            </ul>
+          </details>
+        ),
+    },
     { key: 'added', header: 'Added', sortValue: (p) => p.createdAt, cell: (p) => formatWhen(p.createdAt) },
     {
       key: 'signin',
@@ -254,7 +278,7 @@ export function People({ meId }: { meId: string }) {
         </label>
         <label>
           Search
-          <input type="search" value={filter.text} placeholder="Name, email or department" onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+          <input type="search" value={filter.text} placeholder="Name, project or role" onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
         </label>
         {(filter.from !== 'all' || filter.account !== 'all' || filter.text) && <Button variant="quiet" type="button" onClick={() => setFilter(NO_ACCESS_FILTER)}>Clear filters</Button>}
       </form>
@@ -269,7 +293,7 @@ export function People({ meId }: { meId: string }) {
         header={{
           crumbs: [{ text: 'Settings', href: '#/settings' }],
           title: 'People and access',
-          intro: 'Everyone who can use Kainow, from the organisation and outside it, in one table: where they are from, their role, how many projects they work in and when they last signed in. Administrators are added here; everyone else joins through a project invitation. Keep at least two active administrators, so one person being locked out does not lock everyone out.',
+          intro: 'Everyone who can use Kainow, from the organisation and outside it, in one table: where they are from, their role, the projects they work in and when they last signed in. Administrators are added here; everyone else joins through a project invitation. Keep at least two active administrators, so one person being locked out does not lock everyone out.',
         }}
         glance={glance}
         settings={[

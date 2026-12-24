@@ -88,6 +88,24 @@ export class ExtractionController {
     return { ...view, projectId: ctx.project.id, permissions: { approve, reject: review.allowed, edit: edit.allowed, note } };
   }
 
+  /** Goes on with a long note whose reading stopped partway: only the parts not yet read are sent. Returns at once (202). */
+  @Post('extractions/:runId/continue')
+  @AnySignedInUser()
+  @HttpCode(202)
+  async continueRun(@Param('runId') runId: string, @Req() req: HttpRequest) {
+    await this.forRun(req, runId, 'extraction.run');
+    return this.extraction.continueRun(runId, who(req).id);
+  }
+
+  /** Opens what was found before the reading of a long note stopped; the run ends there, marked as incomplete. */
+  @Post('extractions/:runId/review-found')
+  @AnySignedInUser()
+  @HttpCode(200)
+  async reviewFound(@Param('runId') runId: string, @Req() req: HttpRequest) {
+    await this.forRun(req, runId, 'extraction.run');
+    return this.extraction.reviewFound(runId, who(req).id);
+  }
+
   /** Approve or reject one proposal: { decision, sourceVersionId, occurrence?, reason? } (occurrence is needed to approve a quote that repeats; reason is an optional note, up to 500 characters, kept with a rejection). */
   @Post('extractions/:runId/items/:itemId/review')
   @AnySignedInUser()

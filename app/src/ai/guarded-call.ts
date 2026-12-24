@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import type { Clock } from '../auth/tokens';
-import { ModelBadResponse, ModelCallError } from '../extraction/model';
+import { ModelAnswerTooLong, ModelBadResponse, ModelCallError } from '../extraction/model';
 import type { ProtectedKey } from '../quarantine/protected-key';
 import { estimateMaxCostMicroMyr, type Usage } from '../spend/cost';
 import { spendFailureCode, spendFailureDetail, type SpendService } from '../spend/spend.service';
@@ -51,6 +51,14 @@ export type GuardedOutcome<T> =
   | { kind: 'retry' }
   /** No AI place was free within the wait (spec 6.5). Nothing was reserved, sent or charged, and no attempt was used. */
   | { kind: 'wait' };
+
+/** The caller can ask for less at a time: an answer that was too long then ends as `too_long` instead of being asked for again. */
+interface MaySplit {
+  splitTooLong: boolean;
+}
+
+/** Only with `splitTooLong`: the answer was cut off or held too many items. It is charged and not usable. */
+export type TooLong = { kind: 'too_long' };
 
 export interface GuardedDeps {
   pool: Pool;
@@ -112,7 +120,9 @@ async function sealedKeyOf(pool: Pool, connectionId: string) {
  *  9. release the place.
  * Shared by extraction, discussion analysis, minutes drafting and the AI assist requests.
  */
-export async function guardedAiCall<T>(deps: GuardedDeps, input: GuardedCallInput<T>): Promise<GuardedOutcome<T>> {
+export async function guardedAiCall<T>(deps: GuardedDeps, input: GuardedCallInput<T> & MaySplit): Promise<GuardedOutcome<T> | TooLong>;
+export async function guardedAiCall<T>(deps: GuardedDeps, input: GuardedCallInput<T>): Promise<GuardedOutcome<T>>;
+export async function guardedAiCall<T>(deps: GuardedDeps, input: GuardedCallInput<T> & Partial<MaySplit>): Promise<GuardedOutcome<T> | TooLong> {
   const { pool, spend } = deps;
   await markStaleReservations(pool, spend, input.requestId, input.attemptNo);
 
@@ -213,13 +223,13 @@ export async function guardedAiCall<T>(deps: GuardedDeps, input: GuardedCallInpu
 
 async function failed<T>(
   deps: GuardedDeps,
-  input: GuardedCallInput<T>,
+  input: GuardedCallInput<T> & Partial<MaySplit>,
   maxAttempts: number,
   connection: CandidateConnection,
   keyRowId: string,
   entryId: string,
   err: unknown,
-): Promise<GuardedOutcome<T>> {
+): Promise<GuardedOutcome<T> | TooLong> {
   const { spend } = deps;
   let code = 'internal_error';
   const noun = NOUN[input.purpose];
@@ -229,6 +239,7 @@ async function failed<T>(
   try {
     if (err instanceof ModelBadResponse) {
       await spend.settle(entryId, err.usage, NOTE_BAD_RESPONSE); // the provider did the work, so it is charged
+      if (input.splitTooLong && err instanceof ModelAnswerTooLong) return { kind: 'too_long' };
       code = 'bad_response';
       detail = err.message;
     } else if (err instanceof ModelCallError) {

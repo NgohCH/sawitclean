@@ -282,6 +282,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ['analysis_settings.changed', 'The organisation analysis settings were changed.'],
     ['analysis_settings.project_changed', 'A project’s analysis settings were changed.'],
     ['extraction.requested', 'An extraction was requested.'],
+    ['extraction.continued', 'An extraction that stopped partway through a long note was continued.'],
     ['extraction.finished', 'An extraction finished.'],
     ['feedback.created', 'Feedback on an AI result was given.'],
     ['feedback.status_changed', 'The status of AI feedback was changed.'],

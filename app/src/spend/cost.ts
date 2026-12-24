@@ -4,7 +4,7 @@ import { ceilDiv } from './money';
 export interface Prices {
   inputMicroUsdPerMillion: bigint;
   cachedInputMicroUsdPerMillion: bigint;
-  /** Cache-write price (Anthropic). 0 where the provider does not charge one. */
+  /** Cache-write price. 0 means none was given: `cacheWritePrice` then works one out. */
   cacheWriteMicroUsdPerMillion: bigint;
   outputMicroUsdPerMillion: bigint;
   myrPerUsdMicro: bigint;
@@ -14,7 +14,7 @@ export interface Prices {
 export interface Usage {
   inputTokens: number;
   cachedInputTokens: number;
-  /** Tokens written to the provider's cache (Anthropic). Part of inputTokens. Absent means 0. */
+  /** Tokens written to the provider's cache. Part of inputTokens. Absent means 0. */
   cacheWriteTokens?: number;
   outputTokens: number;
 }
@@ -34,6 +34,15 @@ function tokenCount(value: number, field: string): bigint {
   return BigInt(value);
 }
 
+/**
+ * The price of a token written to the provider's cache. Where the catalogue holds 0, 1.25 times the input price, rounded
+ * up: what OpenAI (GPT-5.6 and later) and Anthropic charge for their shortest cache lifetime, the only one Kainow's
+ * requests can cause (D197). A written token is never free.
+ */
+export function cacheWritePrice(prices: Pick<Prices, 'inputMicroUsdPerMillion' | 'cacheWriteMicroUsdPerMillion'>): bigint {
+  return prices.cacheWriteMicroUsdPerMillion > 0n ? prices.cacheWriteMicroUsdPerMillion : ceilDiv(prices.inputMicroUsdPerMillion * 5n, 4n);
+}
+
 /** Cost in micro-MYR, rounded up so a cost is never understated. */
 export function costMicroMyr(usage: Usage, prices: Prices): bigint {
   const input = tokenCount(usage.inputTokens, 'inputTokens');
@@ -49,7 +58,7 @@ export function costMicroMyr(usage: Usage, prices: Prices): bigint {
   const microUsdTimesMillion =
     (input - cached - cacheWrite) * prices.inputMicroUsdPerMillion +
     cached * prices.cachedInputMicroUsdPerMillion +
-    cacheWrite * prices.cacheWriteMicroUsdPerMillion +
+    cacheWrite * cacheWritePrice(prices) +
     output * prices.outputMicroUsdPerMillion;
   return ceilDiv(microUsdTimesMillion * prices.myrPerUsdMicro, TRILLION);
 }
@@ -58,8 +67,8 @@ export function costMicroMyr(usage: Usage, prices: Prices): bigint {
  * A cost that the real charge cannot exceed, used to reserve before a request is sent.
  *
  * - Input: a token is at least one byte of text, so the prompt's byte length bounds its tokens.
- *   A margin for message framing is added, and every token is priced as uncached (or at the
- *   cached price if that were ever higher), so a cache hit can only lower the cost.
+ *   A margin for message framing is added, and every token is priced at the highest of the
+ *   uncached, cached and cache-write prices, so a cache hit can only lower the cost.
  * - Output: the request must carry a maximum, and the reservation assumes all of it is used.
  *   If the provider counts hidden reasoning as output, that maximum must cover it.
  */
@@ -70,7 +79,7 @@ export function estimateMaxCostMicroMyr(promptBytes: number, maxOutputTokens: nu
   if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1) {
     throw new RangeError('maxOutputTokens must be a whole number of at least 1: without a maximum the cost cannot be bounded');
   }
-  const inputPrice = [prices.cachedInputMicroUsdPerMillion, prices.cacheWriteMicroUsdPerMillion].reduce(
+  const inputPrice = [prices.cachedInputMicroUsdPerMillion, cacheWritePrice(prices)].reduce(
     (highest, price) => (price > highest ? price : highest),
     prices.inputMicroUsdPerMillion,
   );

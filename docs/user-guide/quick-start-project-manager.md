@@ -70,7 +70,7 @@ On the **Overview** tab, under **Change the project**:
 1. Choose **Add notes** at the top of the project page. **Paste text** or **Upload a file** (TXT, Markdown, Word or a PDF with selectable text).
 2. Open the note. Under **Proposals from this version**, choose **Find decisions and actions**. Kainow sends this version to the AI, which takes about a minute.
 3. Open the review. Check that each proposal says what the quoted passage says. If the notes give dates like "by 12 December" without a year, the Project Manager gives the meeting date so Kainow can work out the due dates.
-4. Where a proposal is wrong, the Project Manager (not a Deputy), the Owner or a Sponsor chooses **Correct…** to fix its type, wording, owner or due date. The AI's original is kept, and the correction is shown as **Changed by a person**.
+4. Where a proposal is wrong, the Project Manager (not a Deputy), the Owner or a Sponsor chooses **Edit/Correct this** to fix its type, wording, owner or due date. The AI's original is kept, and the correction is shown as **Changed by a person**.
 
 Members' submitted notes wait for you to review and publish them. They appear in **Reviews**.
 

@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MINUTES_SCHEMA, type MinutesAnswer, parseMinutes } from '../analysis/minutes';
 import {
+  ModelAnswerTooLong,
   ModelBadResponse,
   ModelCallError,
   type MinutesModel,
@@ -69,7 +70,7 @@ export class AnthropicModelClient implements ProviderClient {
       throw new ModelCallError('The AI answer did not report usage', 'unknown', true);
     }
     const usage: Usage = { inputTokens: input + read + write, cachedInputTokens: read, cacheWriteTokens: write, outputTokens: output };
-    if (res.stop_reason === 'max_tokens') throw new ModelBadResponse('The answer was cut off at the output limit', usage);
+    if (res.stop_reason === 'max_tokens') throw new ModelAnswerTooLong('The answer was cut off at the output limit', usage);
     if (res.stop_reason === 'refusal') throw new ModelBadResponse('The model declined to answer', usage);
     const block = res.content?.find((b) => b.type === 'text');
     return { content: block && block.type === 'text' ? block.text : undefined, usage };

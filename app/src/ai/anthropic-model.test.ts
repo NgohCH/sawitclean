@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
-import { ModelBadResponse, ModelCallError } from '../extraction/model';
+import { ModelAnswerTooLong, ModelBadResponse, ModelCallError } from '../extraction/model';
 import { AnthropicModelClient } from './anthropic-model';
 import { realClientFactory } from './client-factory';
 
@@ -84,7 +84,7 @@ test('extract parses through the shared parser', async () => {
 test('stop_reason max_tokens is a bad response with usage', async () => {
   await assert.rejects(
     new AnthropicModelClient(KEY, 1000, fake(() => msg({ stop_reason: 'max_tokens' }))).callJson(REQ, SCHEMA),
-    (e: unknown) => e instanceof ModelBadResponse && e.usage.outputTokens === 50 && /cut off/.test(e.message),
+    (e: unknown) => e instanceof ModelAnswerTooLong && e.usage.outputTokens === 50 && /cut off/.test(e.message),
   );
 });
 

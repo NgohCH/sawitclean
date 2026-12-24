@@ -21,7 +21,7 @@ When the Project Manager has run the AI on a set of notes, open the review from 
 1. Each proposal is on the left, labelled **✦ AI proposed**, with its type (Task, Decision, Question or Risk), its wording and the quoted passage.
 2. The notes are on the right. The passage of the selected proposal is highlighted strongly; choose a passage to select its proposal.
 3. Read the quote. Does the proposal say what the notes say? Is it really a task, or is it a decision?
-4. If it is wrong, choose **Correct…** to fix its type, wording, owner or due date (a change of type needs a reason). If it should not exist, choose **Reject**.
+4. If it is wrong, choose **Edit/Correct this** to fix its type, wording, owner or due date (a change of type needs a reason). If it should not exist, choose **Reject**.
 
 Keys: **j** and **k** move between proposals; **a** opens the Authorise form; **r** opens the reject form, where a reason is optional.
 

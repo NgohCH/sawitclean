@@ -299,6 +299,16 @@ See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
 > **Why:** every AI request must fit within the spending limits of the organisation, the project and, where one is set, the person. A blank or zero limit means no allowance, never unlimited. Spending is counted per calendar month (and per day, if a daily limit is set), in UTC+8.\
 > **Who can help:** an Enterprise Administrator, or the project's Owner or Sponsor if the Administrator lets projects set their own limits.
 
+> **Kainow says:** "This note is long. Kainow will read it in about … parts. Each part uses some of the AI allowance."\
+> **Why:** a note of more than 50,000 characters is too long for one AI request. Each part is a request of its own and must fit within the same spending limits.
+
+> **Kainow says:** "Stopped after … of … parts. … What was found so far is kept."\
+> **Why:** a limit was reached, or the AI service did not answer, partway through a long note.\
+> **What to do:** choose **Continue** to read only the remaining parts, once there is allowance again, or **Review what was found** to work with the proposals so far. See [Long notes](11-notes-and-minutes.md#long-notes).
+
+> **Kainow says:** "This run has no finished parts to go on from. Run the whole note again."\
+> **Why:** someone else has already continued it or opened what was found, or a secret was removed from the note since.
+
 > **Kainow says:** "Only people in the project can post, and not while the project is Deferred or Closed."\
 > **Why:** a paused or finished project is read-only. Discussion, notes and AI are paused with it.
 

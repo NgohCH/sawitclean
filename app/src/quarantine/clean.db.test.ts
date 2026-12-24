@@ -7,6 +7,7 @@ import { after, before, describe, test } from 'node:test';
 import { Pool, type PoolClient } from 'pg';
 import { indexVersion } from '../assist/passage-index';
 import { loadDatabaseConfig } from '../config';
+import { insertParts } from '../extraction/parts-store';
 import { uuidv7 } from '../common/uuid7';
 import { runMigrations } from '../db/migrate';
 import { SKIP_NO_DB, resetPublicSchema, testDatabaseUrl } from '../testing/db';
@@ -795,6 +796,54 @@ describe('cleaning engine (spec 7.4)', { skip: SKIP_NO_DB }, () => {
     assert.equal(places[r.chosen_occurrence], cleaned.lastIndexOf(r.quote), 'the chosen place is still the second original place');
     await tx((c) => restoreOriginals(c, key, caseId));
     assert.deepEqual((await pool.query(`SELECT quote, quote_start, quote_end, quote_matches, chosen_occurrence FROM extraction_items WHERE id = $1`, [item])).rows[0], before);
+  });
+
+  test('a quote that stands in several places keeps the place its proposal points at', async () => {
+    const project = await newProject();
+    const quote = 'we check the room';
+    const text = `First ${quote}. The pw ${SECRET} is old. Later ${quote}. Last ${quote}.`;
+    const { source, version } = await seedSource(project, text);
+    const run = uuidv7();
+    await pool.query(`INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'succeeded', now())`, [run, version, user]);
+    const item = uuidv7();
+    const second = text.indexOf(quote, text.indexOf(SECRET));
+    await pool.query(
+      `INSERT INTO extraction_items (id, run_id, source_version_id, position, kind, text, quote, quote_start, quote_end, quote_matches, created_at)
+       VALUES ($1, $2, $3, 0, 'action', 'Check it', $4, $5, $6, 3, now())`,
+      [item, run, version, quote, second, second + quote.length],
+    );
+    await clean(project, 'source', source);
+    const cleaned = await versionText(version);
+    const r = (await pool.query(`SELECT quote, quote_start, quote_end, quote_matches FROM extraction_items WHERE id = $1`, [item])).rows[0];
+    const now = cleaned.indexOf(quote, cleaned.indexOf(MARKER));
+    assert.notEqual(now, second, 'the text before it changed length');
+    assert.deepEqual(r, { quote, quote_start: now, quote_end: now + quote.length, quote_matches: 3 });
+  });
+
+  test('the kept answers of a note read in parts, and the note on what a part cost, are cleaned with the note', async () => {
+    const project = await newProject();
+    const text = `The pw is ${SECRET} for now.`;
+    const { source, version } = await seedSource(project, text);
+    const run = uuidv7();
+    const part = uuidv7();
+    await pool.query(`INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'queued', now())`, [run, version, user]);
+    await insertParts(pool as never, run, [{ overlapStart: 0, start: 0, end: text.length }], sha(text), new Date());
+    await pool.query(`UPDATE extraction_parts SET id = $2, status = 'done', answer = $3, model_id = 'm', finished_at = now() WHERE run_id = $1`, [
+      run, part, JSON.stringify({ meetingDate: null, items: [{ kind: 'action', text: `Rotate ${SECRET}`, source_quote: `pw is ${SECRET}` }] }),
+    ]);
+    await pool.query(
+      `INSERT INTO ai_spend_entries (id, request_id, attempt_no, created_at, updated_at, status, purpose, model_id, input_usd_per_million_micro,
+         cached_input_usd_per_million_micro, output_usd_per_million_micro, myr_per_usd_micro, estimate_micro_myr, amount_micro_myr, note, project_id)
+       VALUES ($1, $2, 1, now(), now(), 'uncertain', 'extraction', 'm', 1, 1, 1, 1, 1, 1, $3, $4)`,
+      [uuidv7(), part, `Refused: ${SECRET}`, project],
+    );
+    const { caseId } = await clean(project, 'source', source);
+    const kept = async () => (await pool.query(`SELECT p.answer::text AS answer, e.note FROM extraction_parts p JOIN ai_spend_entries e ON e.request_id = p.id WHERE p.id = $1`, [part])).rows[0];
+    const after = await kept();
+    assert.ok(!after.answer.includes(SECRET) && after.answer.includes(MARKER), after.answer);
+    assert.ok(!after.note.includes(SECRET), after.note);
+    await tx((c) => restoreOriginals(c, key, caseId));
+    assert.ok((await kept()).answer.includes(SECRET), 'put back when the report was a mistake');
   });
 
   test('without the setting the same UPDATE is refused', async () => {

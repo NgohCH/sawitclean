@@ -161,7 +161,7 @@ export function ImportBatches({ projectId, people }: { projectId: string; people
                           const a = r.assigneeId ?? (r.inviteEmail ? INVITE : '');
                           setAssignee(a); setEmail(r.inviteEmail ?? ''); setStart({ assignee: a, email: r.inviteEmail ?? '' });
                           setFixing({ id: r.id, kind: 'correct' });
-                        }}>Correct<span className="visually-hidden"> line {r.importLine}</span></Button>}
+                        }}>Edit/Correct this<span className="visually-hidden"> line {r.importLine}</span></Button>}
                         {b.mayAuthorise && <Button type="button" variant="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'reject' }); }}>Reject<span className="visually-hidden"> line {r.importLine}</span></Button>}
                         {b.mayWithdraw && <Button type="button" variant="quiet" onClick={() => { finish(); setFixing({ id: r.id, kind: 'withdraw' }); }}>Withdraw<span className="visually-hidden"> line {r.importLine}</span></Button>}
                         {fixing?.id === r.id && (

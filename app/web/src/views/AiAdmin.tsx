@@ -104,7 +104,7 @@ function ModelEditor({ initial, mode, onDone, onCancel, bare }: { initial: Model
           </label>
           <label>Output<input required inputMode="decimal" pattern={money} value={f.output} onChange={text('output')} /></label>
         </div>
-        <span className="hint">Cache write is 0 for OpenAI. Kainow does not ask for cache writes; the price only bounds an estimate if a provider reports one. A price change applies to attempts reserved after it.</span>
+        <span className="hint">Cache write is what the provider charges for text it saves for reuse. GPT-5.6 and later do this by themselves. Leave it at 0 if you do not know it: Kainow then counts 1.25 times the input price. A price change applies to attempts reserved after it.</span>
       </fieldset>
       <label>
         Data terms

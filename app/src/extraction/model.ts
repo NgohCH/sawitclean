@@ -61,6 +61,9 @@ export class ModelBadResponse extends Error {
   }
 }
 
+/** A ModelBadResponse because there was too much to say: cut off at the output limit, or more items than one answer may hold. */
+export class ModelAnswerTooLong extends ModelBadResponse {}
+
 /** Anything that can run an extraction. The real one calls OpenAI; tests use a fake. */
 export interface ModelClient {
   extract(request: ModelRequest): Promise<ModelResult>;
@@ -122,7 +125,10 @@ export function parseAnswer(content: unknown, usage: Usage): ModelAnswer {
     throw new ModelBadResponse('The answer was not valid JSON', usage);
   }
   const list = (data as { items?: unknown } | null)?.items;
-  if (!Array.isArray(list) || list.length > MAX_ITEMS) {
+  if (Array.isArray(list) && list.length > MAX_ITEMS) {
+    throw new ModelAnswerTooLong(`The answer held more than ${MAX_ITEMS} items`, usage);
+  }
+  if (!Array.isArray(list)) {
     throw new ModelBadResponse('The answer did not contain a usable list of items', usage);
   }
   const optional = (v: unknown): string | null | undefined => (v === null ? null : typeof v === 'string' ? v : undefined);
@@ -216,14 +222,17 @@ export class OpenAiModelClient implements ModelClient, MinutesModel, JsonSchemaM
     const input = Number(u?.prompt_tokens);
     const output = Number(u?.completion_tokens);
     const cached = Number(u?.prompt_tokens_details?.cached_tokens ?? 0);
-    if (![input, output, cached].every((n) => Number.isInteger(n) && n >= 0) || cached > input) {
+    const write = Number(u?.prompt_tokens_details?.cache_write_tokens ?? 0);
+    if (![input, output, cached, write].every((n) => Number.isInteger(n) && n >= 0) || cached > input) {
       // Without reported usage the real cost is unknown, so the estimate stays counted.
       throw new ModelCallError('The AI answer did not report usage', 'unknown', true, res.status);
     }
-    const usage: Usage = { inputTokens: input, cachedInputTokens: cached, outputTokens: output };
+    // GPT-5.6 and later write to the cache by themselves and charge more for it (D197). Written tokens are part of the input.
+    const written = Math.min(write, input - cached);
+    const usage: Usage = { inputTokens: input, cachedInputTokens: cached, ...(written > 0 ? { cacheWriteTokens: written } : {}), outputTokens: output };
     const choice = body?.choices?.[0];
     if (choice?.finish_reason === 'length') {
-      throw new ModelBadResponse('The answer was cut off at the output limit', usage);
+      throw new ModelAnswerTooLong('The answer was cut off at the output limit', usage);
     }
     if (choice?.message?.refusal) {
       throw new ModelBadResponse('The model declined to answer', usage);

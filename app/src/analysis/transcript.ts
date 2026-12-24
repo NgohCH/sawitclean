@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import { locateQuote } from '../notes/text';
 
 /** One message as it goes into a transcript: its current version's text. */
@@ -72,6 +73,17 @@ export function buildTranscript(newMessages: TranscriptMessage[], earlier: Trans
   add(NEW_MESSAGES_LINE);
   for (const m of [...newMessages].sort((a, b) => a.no - b.no)) addMessage(m, false);
   return { text, spans };
+}
+
+/** The messages of a stored transcript, in the order of its text. */
+export async function loadSpans(db: Pick<Pool, 'query'>, sourceVersionId: string): Promise<Span[]> {
+  const { rows } = await db.query(
+    `SELECT message_no AS "messageNo", message_version_id AS "messageVersionId", author_id AS "authorId", header_start AS "headerStart",
+            body_start AS "bodyStart", body_end AS "bodyEnd", is_context AS "isContext"
+       FROM transcript_spans WHERE source_version_id = $1 ORDER BY header_start`,
+    [sourceVersionId],
+  );
+  return rows as Span[];
 }
 
 export type Placement =

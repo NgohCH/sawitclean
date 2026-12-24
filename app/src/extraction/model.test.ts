@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findCredentials } from './credentials';
-import { ModelBadResponse, ModelCallError, OpenAiModelClient, parseAnswer } from './model';
+import { MAX_ITEMS, ModelAnswerTooLong, ModelBadResponse, ModelCallError, OpenAiModelClient, parseAnswer } from './model';
 
 const USAGE = { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 };
 const REQ = { modelId: 'gpt-6.1-sol', system: 's', user: 'u', maxOutputTokens: 100, timeoutMs: 1000 };
@@ -63,6 +63,16 @@ test('a good OpenAI answer gives items and the reported usage including cached t
   assert.deepEqual(r.usage, { inputTokens: 100, cachedInputTokens: 30, outputTokens: 20 });
 });
 
+test('OpenAI tokens written to its cache are reported as such, and usage that does not add up is refused (D197)', async () => {
+  const usage = (d: object) => ({ usage: { prompt_tokens: 100, completion_tokens: 20, prompt_tokens_details: d } });
+  const ask = (d: object) => new OpenAiModelClient('key', 'https://example.test/v1', reply(ok({ items: [ITEM] }, usage(d)))).extract(REQ);
+  assert.deepEqual((await ask({ cached_tokens: 30, cache_write_tokens: 60 })).usage, { inputTokens: 100, cachedInputTokens: 30, cacheWriteTokens: 60, outputTokens: 20 });
+  assert.deepEqual((await ask({ cached_tokens: 30, cache_write_tokens: 0 })).usage, { inputTokens: 100, cachedInputTokens: 30, outputTokens: 20 });
+  for (const bad of [-1, 1.5, 'x']) await assert.rejects(ask({ cached_tokens: 0, cache_write_tokens: bad }), /did not report usage/);
+  // More read and written than sent: the writes are kept to what is left, so the cost is still counted.
+  assert.deepEqual((await ask({ cached_tokens: 30, cache_write_tokens: 100 })).usage, { inputTokens: 100, cachedInputTokens: 30, cacheWriteTokens: 70, outputTokens: 20 });
+});
+
 test('the request carries the pinned model, the output limit and the key only in the header', async () => {
   let seen: { url: string; init: RequestInit } | undefined;
   const spy = (async (url: string, init: RequestInit) => {
@@ -113,9 +123,16 @@ test('a success answer with no usage is unknown, so the estimate stays counted',
 
 test('an answer cut off at the limit or refused is a bad response that is still charged', async () => {
   const cut = { ...ok({ items: [] }), choices: [{ finish_reason: 'length', message: { content: '{"items":[' } }] };
-  await assert.rejects(new OpenAiModelClient('k', 'https://example.test/v1', reply(cut)).extract(REQ), (e: unknown) => e instanceof ModelBadResponse && e.usage.outputTokens === 20);
+  await assert.rejects(new OpenAiModelClient('k', 'https://example.test/v1', reply(cut)).extract(REQ), (e: unknown) => e instanceof ModelAnswerTooLong && e.usage.outputTokens === 20);
   const refused = { ...ok({}), choices: [{ finish_reason: 'stop', message: { content: null, refusal: 'no' } }] };
-  await assert.rejects(new OpenAiModelClient('k', 'https://example.test/v1', reply(refused)).extract(REQ), (e: unknown) => e instanceof ModelBadResponse);
+  await assert.rejects(new OpenAiModelClient('k', 'https://example.test/v1', reply(refused)).extract(REQ), (e: unknown) => e instanceof ModelBadResponse && !(e instanceof ModelAnswerTooLong));
+});
+
+test('more items than one answer may hold is an answer that is too long; no list at all is only unusable', () => {
+  const of = (n: number) => () => parseAnswer(JSON.stringify({ items: Array(n).fill(ITEM) }), USAGE);
+  assert.doesNotThrow(of(MAX_ITEMS));
+  assert.throws(of(MAX_ITEMS + 1), ModelAnswerTooLong);
+  assert.throws(() => parseAnswer('{}', USAGE), (e: unknown) => e instanceof ModelBadResponse && !(e instanceof ModelAnswerTooLong));
 });
 
 test('parseAnswer returns the meeting date and the new item fields', () => {

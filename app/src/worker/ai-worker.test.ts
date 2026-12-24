@@ -106,8 +106,8 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     assert.equal(status, 'succeeded');
     assert.equal((await t.pool.query(`SELECT answer_markdown FROM ai_answers WHERE request_id = $1`, [id])).rows[0].answer_markdown, 'Thursday [P1].');
   });
-  /** An Active project ready for AI with one queued extraction run on a short note; returns the run id. */
-  async function queuedExtraction(): Promise<string> {
+  /** An Active project ready for AI with one queued extraction run on a short note (or `text`); returns the run id. */
+  async function queuedExtraction(text = 'We agreed to ship on Friday.'): Promise<string> {
     const pm = await seedUser(t.pool, 'pm@example.org');
     await new SpendSettingsService(t.pool, t.clock.now).apply(MVP_SPEND_SETTINGS, pm);
     const project = await seedProject(t.pool, { status: 'active', members: [{ userId: pm, role: 'pm' }, { userId: pm, role: 'owner' }] });
@@ -117,8 +117,8 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     const versionId = uuidv7();
     await t.pool.query(
       `INSERT INTO source_versions (id, source_id, version_no, origin, text_content, text_sha256, char_count, created_by, created_at)
-       VALUES ($1, $2, 1, 'paste', 'We agreed to ship on Friday.', 'x', 28, $3, $4)`,
-      [versionId, sourceId, pm, t.clock.now()],
+       VALUES ($1, $2, 1, 'paste', $5, 'x', $6, $3, $4)`,
+      [versionId, sourceId, pm, t.clock.now(), text, text.length],
     );
     const runId = uuidv7();
     await t.pool.query(`INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'queued', $4)`, [runId, versionId, pm, t.clock.now()]);
@@ -141,6 +141,22 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     assert.fail(`timed out waiting for ${what}`);
   }
   const extracted = { meetingDate: null, items: [], usage: { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100 } };
+
+  test('a long note: one job a part, each sent behind the requests already waiting', async () => {
+    const long = await queuedExtraction('We talked about the plan.\n\n'.repeat(3_000)); // 81,000 characters: three parts
+    const order: string[] = [];
+    const model = { extract: async () => (order.push('part'), extracted) };
+    const extraction = new ExtractionRunner({ pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps(model), clock: t.clock.now });
+    // Another request waits behind the long note's first job.
+    const other = { process: async () => (order.push('other'), 'skipped') } as unknown as AnalysisRunner;
+    await boss.send(QUEUES.ai, { runId: long } satisfies ExtractionJob, { ...JOB_OPTIONS, singletonKey: long, priority: 10 });
+    await boss.send(QUEUES.ai, { analysisRunId: uuidv7() } satisfies AnalysisJob, { ...JOB_OPTIONS, priority: 10 });
+    await registerAiWorker(boss, { extraction, analysis: other }, t.pool, 1);
+    await until('the run to succeed', async () => (await t.pool.query(`SELECT status FROM extraction_runs WHERE id = $1`, [long])).rows[0].status === 'succeeded');
+    assert.deepEqual(order, ['part', 'other', 'part', 'part']);
+    await until('the last job to complete', async () => (await jobsOf(long)).every((j) => j.state === 'completed'));
+    assert.deepEqual((await jobsOf(long)).map((j) => [j.data, j.priority]), Array(3).fill([{ runId: long }, 10]));
+  });
 
   test('wait: the job is sent again with resume and the same singletonKey, completes, and the run stays queued', async () => {
     const runId = await queuedExtraction();

@@ -28,8 +28,6 @@
 
 **Contract access group.** A group the Enterprise Administrator makes to give people a right on contracts: **Handle** or **Read**, on one category, all Financial categories or all categories. Only active people from the organisation may be members. See [Who sees what](26-contracts.md#who-sees-what).
 
-**Correct…** The button for fixing an AI proposal's type, wording, owner or due date before it is authorised. The AI's original is kept, and the proposal shows **Changed by a person**.
-
 **Critical path.** On the Gantt chart, the chain of tasks that sets the project's forecast finish. If one of them slips, the finish slips.
 
 **Deadline review.** After a project is deferred or closed, each unfinished task needs a new due date before work restarts. The Project Manager or a Deputy proposes them, and the Owner or a Sponsor approves them. Until then the task shows **Deadline review required**.
@@ -43,6 +41,8 @@
 **Draft.** A project being set up. People can be appointed and notes added, but nothing can be authorised.
 
 **Due soon.** Due between today and seven days ahead, counted the way the project's calendar counts days (working days by default).
+
+**Edit/Correct this** The button for fixing an AI proposal's type, wording, owner or due date before it is authorised. The AI's original is kept, and the proposal shows **Changed by a person**.
 
 **Enterprise Administrator.** Sets up and runs Kainow for the organisation. An Administrator cannot read inside a project unless they also hold a role there.
 

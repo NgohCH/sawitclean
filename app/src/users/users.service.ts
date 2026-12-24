@@ -11,8 +11,9 @@ import { disableAccount, lockProjectsOf } from './disable';
 import { queueUserSharing } from '../outputs/sharing-queue';
 import { readReason } from '../common/reason';
 import { isOrganisationAddress, outsideBlockers } from '../people/outside';
-import { activeMembershipSql } from '../projects/access-sql';
-import { todayUtc8 } from '../projects/membership';
+import { leadershipGrantState, type LeadershipScopeKind } from '../leadership/grants';
+import { grantState, type GrantKind, type GrantRow } from '../projects/grants';
+import { type MembershipRow, type ProjectRole, membershipState, todayUtc8 } from '../projects/membership';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -22,6 +23,21 @@ export interface PersonDepartment {
   name: string;
   /** Retired since it was chosen; it stays until changed. */
   retired: boolean;
+}
+
+/** One role, or one Audit or Oversight access, a person holds in a project not yet Closed (D196). Never the project's content. */
+export interface PersonAccess {
+  projectId: string;
+  projectName: string;
+  as: ProjectRole | GrantKind;
+  state: 'active' | 'scheduled' | 'on_hold' | 'suspended';
+}
+
+/** A person's Leadership access that has not ended: the whole organisation, or the named departments or projects. */
+export interface PersonLeadership {
+  scopeKind: LeadershipScopeKind;
+  names: string[];
+  state: 'active' | 'scheduled';
 }
 
 const CHOOSE_DEPARTMENT = 'Choose an active department from the list, or none.';
@@ -89,7 +105,7 @@ export class UsersService {
     Array<{
       id: string; email: string; displayName: string; role: string; status: string; lockedUntil: Date | null; createdAt: Date; department: PersonDepartment | null;
       outside: boolean; lastSignInAt: Date | null; lastSecondCheck: 'confirmed' | 'not_reported' | null; identities: Array<{ provider: string; linkedAt: Date }>;
-      projects: number;
+      access: PersonAccess[]; leadership: PersonLeadership[];
     }>
   > {
     const { rows } = await this.pool.query(
@@ -99,14 +115,70 @@ export class UsersService {
               (SELECT CASE WHEN s.second_check_reported THEN 'confirmed' ELSE 'not_reported' END
                  FROM sign_ins s WHERE s.user_id = u.id AND s.method <> 'email_code' ORDER BY s.at DESC, s.id DESC LIMIT 1) AS "lastSecondCheck",
               COALESCE((SELECT json_agg(json_build_object('provider', i.provider, 'linkedAt', i.linked_at) ORDER BY i.provider)
-                          FROM user_identities i WHERE i.user_id = u.id AND i.unlinked_at IS NULL), '[]'::json) AS identities,
-              -- The projects not yet Closed in which the person holds an Active role today (D180: who uses Kainow, and where).
-              (SELECT count(DISTINCT m.project_id)::int FROM memberships m JOIN projects p ON p.id = m.project_id
-                WHERE m.user_id = u.id AND p.status <> 'closed' AND ${activeMembershipSql('m', '$1')}) AS projects
+                          FROM user_identities i WHERE i.user_id = u.id AND i.unlinked_at IS NULL), '[]'::json) AS identities
          FROM users u LEFT JOIN departments d ON d.id = u.department_id ORDER BY u.created_at, u.id`,
-      [todayUtc8(this.clock())],
     );
-    return rows;
+    const today = todayUtc8(this.clock());
+    const [access, leadership] = [await this.projectAccess(today), await this.leadershipAccess(today)];
+    return rows.map((u) => ({ ...u, access: access.get(u.id) ?? [], leadership: leadership.get(u.id) ?? [] }));
+  }
+
+  /** Everyone's roles and Audit or Oversight access that have not ended, in projects not yet Closed, by project name (D196). */
+  private async projectAccess(today: string): Promise<Map<string, PersonAccess[]>> {
+    const { rows: members } = await this.pool.query<MembershipRow & { projectId: string; projectName: string }>(
+      `SELECT m.id, m.user_id AS "userId", m.role, to_char(m.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(m.expires_on, 'YYYY-MM-DD') AS "expiresOn",
+              m.revoked_at AS "revokedAt", m.held_at AS "heldAt", m.restored_at AS "restoredAt", p.id AS "projectId", p.name AS "projectName"
+         FROM memberships m JOIN projects p ON p.id = m.project_id
+        WHERE p.status <> 'closed' AND m.revoked_at IS NULL
+        ORDER BY lower(p.name), p.id, m.starts_on, m.id`,
+    );
+    const { rows: grants } = await this.pool.query<GrantRow & { projectId: string; projectName: string }>(
+      `SELECT g.id, g.user_id AS "userId", g.kind, to_char(g.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(g.expires_on, 'YYYY-MM-DD') AS "expiresOn",
+              g.requested_by AS "requestedBy", g.decision, g.suspended_at AS "suspendedAt", g.revoked_at AS "revokedAt", p.id AS "projectId", p.name AS "projectName"
+         FROM access_grants g JOIN projects p ON p.id = g.project_id
+        WHERE p.status <> 'closed' AND g.revoked_at IS NULL AND g.decision = 'approved'
+        ORDER BY lower(p.name), p.id, g.starts_on, g.id`,
+    );
+    const byPerson = new Map<string, PersonAccess[]>();
+    const add = (userId: string, a: PersonAccess) => {
+      const list = byPerson.get(userId);
+      if (list) list.push(a);
+      else byPerson.set(userId, [a]);
+    };
+    const held = new Set<string>(); // person and project: a role On Hold also stops their Audit or Oversight access there
+    for (const m of members) {
+      const state = membershipState(m, today);
+      if (state === 'revoked' || state === 'expired') continue;
+      if (state === 'on_hold') held.add(`${m.userId} ${m.projectId}`);
+      add(m.userId, { projectId: m.projectId, projectName: m.projectName, as: m.role, state });
+    }
+    for (const g of grants) {
+      const state = grantState(g, today);
+      if (state !== 'active' && state !== 'scheduled' && state !== 'suspended') continue;
+      add(g.userId, { projectId: g.projectId, projectName: g.projectName, as: g.kind, state: state === 'active' && held.has(`${g.userId} ${g.projectId}`) ? 'suspended' : state });
+    }
+    // A project's roles and access stand together.
+    for (const list of byPerson.values()) list.sort((a, b) => a.projectName.toLowerCase().localeCompare(b.projectName.toLowerCase()) || a.projectId.localeCompare(b.projectId));
+    return byPerson;
+  }
+
+  private async leadershipAccess(today: string): Promise<Map<string, PersonLeadership[]>> {
+    const { rows } = await this.pool.query<{ userId: string; scopeKind: LeadershipScopeKind; startsOn: string; expiresOn: string | null; names: string[] }>(
+      `SELECT g.user_id AS "userId", g.scope_kind AS "scopeKind", to_char(g.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(g.expires_on, 'YYYY-MM-DD') AS "expiresOn",
+              ARRAY(SELECT n.name FROM (
+                      SELECT d.name FROM leadership_grant_departments gd JOIN departments d ON d.id = gd.department_id WHERE gd.grant_id = g.id
+                      UNION ALL
+                      SELECT p.name FROM leadership_grant_projects gp JOIN projects p ON p.id = gp.project_id WHERE gp.grant_id = g.id) n
+                     ORDER BY lower(n.name)) AS names
+         FROM leadership_grants g WHERE g.revoked_at IS NULL ORDER BY g.starts_on, g.id`,
+    );
+    const byPerson = new Map<string, PersonLeadership[]>();
+    for (const g of rows) {
+      const state = leadershipGrantState({ ...g, revokedAt: null }, today);
+      if (state !== 'active' && state !== 'scheduled') continue;
+      byPerson.set(g.userId, [...(byPerson.get(g.userId) ?? []), { scopeKind: g.scopeKind, names: g.names, state }]);
+    }
+    return byPerson;
   }
 
   async department(userId: string): Promise<PersonDepartment | null> {

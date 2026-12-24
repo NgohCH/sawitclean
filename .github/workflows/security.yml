@@ -28,11 +28,11 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: javascript-typescript
           build-mode: none
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:javascript-typescript
 
@@ -55,7 +55,7 @@ jobs:
   image:
     name: Image scan (Trivy)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The four images a release publishes (release-images.yml), so a finding shows here and not first at a release.
@@ -65,6 +65,9 @@ jobs:
           docker build --target ops -t kainow-ops:ci app
           docker build --target updater -t kainow-updater:ci app
           docker build -t kainow-proxy:ci proxy
+      # The updater must be able to build a release on a server (v0.1.0-rc.1's could not).
+      - name: Build the images from inside the updater image
+        run: sh tests/updater-build/build-in-updater.sh kainow-updater:ci
       # Each fails on a high or critical vulnerability that has a fix available.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
