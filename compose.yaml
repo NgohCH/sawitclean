@@ -1,10 +1,9 @@
 # Kainow on one computer: PostgreSQL, the API (which also serves the review screen) and the worker.
 # Read INSTALL.md first. Everything is bound to this computer only (127.0.0.1); there is no HTTPS here.
 
+# Only one service builds each image: migrate builds kainow-app, updater builds kainow-updater. The others only name it.
+# Services that build the same image at the same time can clash and fail the build of an update.
 x-kainow: &kainow
-  build:
-    context: ./app
-    target: runtime
   image: kainow-app:0.1.0-rc.2
   restart: unless-stopped
   read_only: true
@@ -62,6 +61,9 @@ services:
   # exits with a message and api and worker do not start. A first install is migrated at once.
   migrate:
     <<: *kainow
+    build:
+      context: ./app
+      target: runtime
     restart: "no"
     command: ["node", "dist/db/migrate-cli.js"]
     environment:
@@ -223,9 +225,6 @@ services:
   # starts it (`docker compose --profile updater up -d notice`) while api is stopped; `recover` stops it. No socket,
   # no database, no settings.
   notice:
-    build:
-      context: ./app
-      target: updater
     image: kainow-updater:0.1.0-rc.2
     profiles: [updater]
     restart: unless-stopped
