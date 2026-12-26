@@ -101,8 +101,12 @@ function useHash(): string {
 
 export function go(path: string, opts?: { replace?: boolean }): void {
   // `replace` swaps the current history entry (still a same-page hash change, so the page re-renders): Back skips it.
-  if (opts?.replace) window.location.replace(window.location.href.split('#')[0] + path);
-  else window.location.hash = path;
+  if (opts?.replace) {
+    // Only the part after # can change, whatever `path` holds.
+    const url = new URL(window.location.href);
+    url.hash = path;
+    window.location.replace(url);
+  } else window.location.hash = path;
 }
 
 /** The providers' own marks, on a plain button as their branding rules ask. Decorative: the words beside them name the provider. */
