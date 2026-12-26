@@ -4,7 +4,7 @@
 # Only one service builds each image: migrate builds kainow-app, updater builds kainow-updater. The others only name it.
 # Services that build the same image at the same time can clash and fail the build of an update.
 x-kainow: &kainow
-  image: kainow-app:0.1.0-rc.3
+  image: kainow-app:0.1.0-rc.4
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]
@@ -154,7 +154,7 @@ services:
     build:
       context: ./app
       target: ops
-    image: kainow-ops:0.1.0-rc.3
+    image: kainow-ops:0.1.0-rc.4
     profiles: [ops]
     restart: "no"
     command: ["node", "-e", "console.log('Run a command: node dist/ops/<name>-cli.js')"]
@@ -194,7 +194,7 @@ services:
     build:
       context: ./app
       target: updater
-    image: kainow-updater:0.1.0-rc.3
+    image: kainow-updater:0.1.0-rc.4
     profiles: [updater]
     restart: "no"
     read_only: true
@@ -225,7 +225,7 @@ services:
   # starts it (`docker compose --profile updater up -d notice`) while api is stopped; `recover` stops it. No socket,
   # no database, no settings.
   notice:
-    image: kainow-updater:0.1.0-rc.3
+    image: kainow-updater:0.1.0-rc.4
     profiles: [updater]
     restart: unless-stopped
     read_only: true
@@ -249,7 +249,7 @@ services:
   proxy:
     build:
       context: ./proxy
-    image: kainow-proxy:0.1.0-rc.3
+    image: kainow-proxy:0.1.0-rc.4
     profiles: [proxy]
     restart: unless-stopped
     read_only: true
