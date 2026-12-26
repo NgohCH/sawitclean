@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, R
 import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
-import { ConnectionsService, parseAddBody, parseOrderBody, parseReasonBody, parseReplaceBody } from './connections.service';
+import { ConnectionsService, parseAddBody, parseOrderBody, parseReasonBody, parseRenameBody, parseReplaceBody } from './connections.service';
 
 const who = (req: HttpRequest): AuthUser => {
   const user = req.auth?.user;
@@ -45,6 +45,13 @@ export class ConnectionsController {
   @HttpCode(200)
   replaceKey(@Param('projectId') projectId: string, @Param('cid') cid: string, @Body() body: unknown, @Req() req: HttpRequest) {
     return this.connections.replaceKey(projectId, cid, parseReplaceBody(body), who(req));
+  }
+
+  @Put(':cid/label')
+  @AnySignedInUser()
+  @HttpCode(200)
+  rename(@Param('projectId') projectId: string, @Param('cid') cid: string, @Body() body: unknown, @Req() req: HttpRequest) {
+    return this.connections.rename(projectId, cid, parseRenameBody(body), who(req));
   }
 
   @Post(':cid/check')

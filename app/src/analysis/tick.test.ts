@@ -196,6 +196,31 @@ describe('analysis tick', { skip: SKIP_NO_DB }, () => {
     }
   });
 
+  test('a comparison of proposals whose job was lost is failed as stalled; one with a live job is left alone', async () => {
+    const [source, version, run] = [uuidv7(), uuidv7(), uuidv7()];
+    await t.pool.query(`INSERT INTO sources (id, title, created_by, created_at, project_id) VALUES ($1, 'T', $2, now(), $3)`, [source, ids.ada, project]);
+    await t.pool.query(`INSERT INTO source_versions (id, source_id, version_no, origin, text_content, text_sha256, char_count, created_by, created_at) VALUES ($1, $2, 1, 'paste', 'x', 'x', 1, $3, now())`, [version, source, ids.ada]);
+    await t.pool.query(`INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'succeeded', now())`, [run, version, ids.ada]);
+    const compare = async (status: string) => {
+      const id = uuidv7();
+      await t.pool.query(`INSERT INTO proposal_comparisons (id, run_id, item_ids, status, created_at) VALUES ($1, $2, $3, $4, $5)`, [id, run, [uuidv7()], status, t.clock.now()]);
+      return id;
+    };
+    const [queued, running, live] = [await compare('queued'), await compare('running'), await compare('queued')];
+    await t.pool.query(`CREATE SCHEMA IF NOT EXISTS pgboss`);
+    await t.pool.query(`CREATE TABLE pgboss.job (name text NOT NULL, singleton_key text, state text NOT NULL)`);
+    try {
+      await t.pool.query(`INSERT INTO pgboss.job (name, singleton_key, state) VALUES ('ai', $1, 'created')`, [live]);
+      t.clock.advanceMinutes(46);
+      await tick.run();
+      const state = async (id: string) => (await t.pool.query(`SELECT status, failure_code AS code FROM proposal_comparisons WHERE id = $1`, [id])).rows[0];
+      assert.deepEqual([await state(queued), await state(running), await state(live)], [{ status: 'failed', code: 'stalled' }, { status: 'failed', code: 'stalled' }, { status: 'queued', code: null }]);
+      assert.equal((await t.pool.query(`SELECT status FROM extraction_runs WHERE id = $1`, [run])).rows[0].status, 'succeeded', 'the reading is not touched');
+    } finally {
+      await t.pool.query(`DROP SCHEMA pgboss CASCADE`);
+    }
+  });
+
   test('second tick does not double-start', async () => {
     const thread = await start(ada, 'discussion');
     await post(ada, thread);

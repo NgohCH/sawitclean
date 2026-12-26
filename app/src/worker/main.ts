@@ -4,7 +4,8 @@ import { MinutesRunner } from '../analysis/minutes-runner';
 import { AnalysisTick } from '../analysis/tick';
 import { bossAnalysisQueue } from '../analysis/queue';
 import { AssistRunner } from '../assist/assist-runner';
-import { ExtractionRunner } from '../extraction/runner';
+import { ComparisonRunner } from '../extraction/comparison-runner';
+import { ExtractionRunner, type RunnerDeps } from '../extraction/runner';
 import { type ModelClientFactory, realClientFactory } from '../ai/client-factory';
 import { loadTestClientFactory } from '../loadtest/fake-ai';
 import { assertLoadDatabase } from '../loadtest/guard';
@@ -38,6 +39,7 @@ import { registerFanOutWorker } from '../shared-items/fan-out.worker';
 import { insertTaskRow } from '../records/records.service';
 import { runSeriesDaily } from '../series/daily';
 import { runContractsDaily } from '../contracts/daily';
+import { remindDocuments } from '../documents/reminders';
 // Every job handler, final-failure hook and daily task the worker runs registers itself on import (one list, tested).
 import './registrations';
 
@@ -75,7 +77,7 @@ async function main(): Promise<void> {
   const factory: ModelClientFactory = loadTest ?? realClientFactory;
   // No model client is built here: each attempt builds the client for its project connection, opening that connection's
   // key with the protected key (spec 6.3). Without the protected key every AI request ends blocked protected_key_missing.
-  const extraction = new ExtractionRunner({
+  const reading: RunnerDeps = {
     pool,
     spend,
     factory,
@@ -83,7 +85,9 @@ async function main(): Promise<void> {
     clock,
     log: (m) => console.error(m),
     quarantine,
-  });
+  };
+  const extraction = new ExtractionRunner(reading);
+  const comparison = new ComparisonRunner(reading);
   const minutes = new MinutesRunner({ pool, spend, factory, key, clock, quarantine, log: (m) => console.error(m) });
   const analysisRunner = new AnalysisRunner({ pool, clock, extraction, minutes, quarantine, log: (m) => console.error(m) });
   const assist = new AssistRunner({ pool, spend, factory, key, clock, quarantine, log: (m) => console.error(m) });
@@ -92,7 +96,7 @@ async function main(): Promise<void> {
   // is seen here within 5 s.
   const operations = new OperationsState(pool);
   boss = await startQueues(config.databaseUrl, undefined, { schedule: true, listen: true });
-  await registerAiWorker(boss, { extraction, analysis: analysisRunner, assist }, pool, AI_CONCURRENCY, operations);
+  await registerAiWorker(boss, { extraction, analysis: analysisRunner, assist, comparison }, pool, AI_CONCURRENCY, operations);
 
   // The sweep nudges the dispatcher through the same boss instance; a lost nudge is caught by the next tick.
   const log = { warn: (m: string) => console.warn(m) };
@@ -143,7 +147,9 @@ async function main(): Promise<void> {
   const series = { daily: () => runSeriesDaily({ pool, access, writer: { insertTask: insertTaskRow }, log: (m) => seriesLog.warn(m) }, clock()) };
   // The contract register (D167): status changes, reminders and the "Contracts" emails; nothing while it is Off.
   const contracts = { daily: () => runContractsDaily({ pool, appUrl: config.appUrl }, clock()) };
-  await registerSchedules(boss, { sweep, dispatcher, analysis, quarantine: quarantineJob, storage, operations, opsSweep: () => runOpsSweep(pool, clock()), releaseCheck, series, contracts });
+  // Guided mode: the Project Manager's weekly reminder of unfinished documents.
+  const documents = { daily: () => remindDocuments(pool, clock()) };
+  await registerSchedules(boss, { sweep, dispatcher, analysis, quarantine: quarantineJob, storage, operations, opsSweep: () => runOpsSweep(pool, clock()), releaseCheck, series, contracts, documents });
   // The heartbeat, the monitoring alerts and the worker's own database disk reading (review M6, M8): see heartbeat.ts.
   const stopLoop = startWorkerLoop({
     pool,

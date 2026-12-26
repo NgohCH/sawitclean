@@ -10,6 +10,8 @@ import { type ProjectContext, ProjectAccess, reachesOnlyAsChildMember } from '..
 import { GRANT_READ_ONLY, type ProjectStatus } from '../projects/matrix';
 import { membershipState } from '../projects/membership';
 import { ChangesService, type Deliver, type RequestView } from './changes.service';
+import { managesDocuments } from '../documents/access';
+import { unfinishedClosingReport } from '../documents/going-active';
 import { RECEIVING_NOT_ACTIVE } from './handover-handler';
 import { kindAllowedIn } from './rules';
 import { closedSummary, endDelegation, loadClosure, openDelegation, openQuestion, openRisk, openTask, readinessOf } from './closure';
@@ -119,6 +121,8 @@ export class ClosureService {
       readiness,
       delegation: delegation ? { pm: delegation.pm, pmUserId: delegation.pmUserId, by: delegation.by, reason: delegation.reason, at: delegation.at } : null,
       mayPrepare: ctx.roles.length > 0 && (await ClosureService.mayPrepare(this.pool, ctx, user.id)),
+      /** For those who read a Restricted document, while the project is open. */
+      closingReport: managesDocuments(ctx) && ctx.project.status !== 'closed' ? await unfinishedClosingReport(this.pool, projectId) : null,
       /** For a Closed project: what its closure kept outstanding or left unresolved. */
       closedSummary: ctx.project.status === 'closed' ? await closedSummary(this.pool, projectId) : null,
     };

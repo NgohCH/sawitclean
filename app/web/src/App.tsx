@@ -76,6 +76,7 @@ const Analytics = lazyView(() => import('./views/Analytics.tsx').then((m) => m.A
 const StorageSettings = lazyView(() => import('./views/StorageSettings.tsx').then((m) => m.StorageSettings));
 const ReportTypes = lazyView(() => import('./views/ReportTypes.tsx').then((m) => m.ReportTypes));
 const Operations = lazyView(() => import('./views/Operations.tsx').then((m) => m.Operations));
+const DocumentTemplates = lazyView(() => import('./views/DocumentTemplates.tsx').then((m) => m.DocumentTemplates));
 const DuplicateProject = lazyView(() => import('./views/DuplicateProject.tsx').then((m) => m.DuplicateProject));
 const ProjectSetup = lazyView(() => import('./views/ProjectSetup.tsx').then((m) => m.ProjectSetup));
 const SettingsHub = lazyView(() => import('./views/SettingsHub.tsx').then((m) => m.SettingsHub));
@@ -100,8 +101,12 @@ function useHash(): string {
 
 export function go(path: string, opts?: { replace?: boolean }): void {
   // `replace` swaps the current history entry (still a same-page hash change, so the page re-renders): Back skips it.
-  if (opts?.replace) window.location.replace(window.location.href.split('#')[0] + path);
-  else window.location.hash = path;
+  if (opts?.replace) {
+    // Only the part after # can change, whatever `path` holds.
+    const url = new URL(window.location.href);
+    url.hash = path;
+    window.location.replace(url);
+  } else window.location.hash = path;
 }
 
 /** The providers' own marks, on a plain button as their branding rules ask. Decorative: the words beside them name the provider. */
@@ -698,7 +703,7 @@ export function App() {
   const summary = /^#\/summaries\/([0-9a-f-]{36})$/i.exec(hash);
   const thread = parseThreadHash(hash);
   const searching = isSearchHash(hash);
-  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|setup-guide|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
+  const adminPage = /^#\/(people|ai|departments|domains|organisation|approvals|notifications-settings|deliveries|go-live|setup-guide|escalated-feedback|leadership-grants|access-settings|contract-admin|task-settings|storage|report-types|stage-templates|document-templates|resources-admin|ai\/usage|admin\/analytics|admin\/analytics\/definitions|admin\/operations)$/.exec(path)?.[1];
 
   // On a page of the sample the person is one of its people, and nothing they choose is saved.
   const inSample = sample.route !== null;
@@ -730,6 +735,7 @@ export function App() {
   else if (isAdmin && adminPage === 'storage') page = <StorageSettings />;
   else if (isAdmin && adminPage === 'report-types') page = <ReportTypes />;
   else if (isAdmin && adminPage === 'stage-templates') page = <StageTemplates />;
+  else if (isAdmin && adminPage === 'document-templates') page = <DocumentTemplates />;
   else if (isAdmin && adminPage === 'resources-admin') page = <ResourceAdmin />;
   else if (hash === '#/resource-catalogue' && (maintainer || isAdmin)) page = <ResourceCatalogue />;
   else if (isAdmin && (adminPage === 'admin/analytics' || path === '#/analytics')) page = <Analytics hash={hash} />;

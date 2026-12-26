@@ -17,7 +17,9 @@ const inFormOrElsewhere = (t: KeyTarget): boolean => FIELD.test(t.tagName) || !!
  */
 export function reviewOwnsKey(target: KeyTarget | null, root: { contains(node: unknown): boolean } | null, body: unknown, askPanelOpen: boolean): boolean {
   if (!target || !root) return false;
-  if (inFormOrElsewhere(target)) return false;
+  // A radio takes no letters, so the choices of a group of repeats let them through.
+  const choice = !!target.closest('.repeats input[type="radio"]') && !target.closest('form') && !target.closest(ELSEWHERE);
+  if (!choice && inFormOrElsewhere(target)) return false;
   if (target === body) return !askPanelOpen;
   return root.contains(target);
 }

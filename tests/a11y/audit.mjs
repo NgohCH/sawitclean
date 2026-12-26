@@ -816,7 +816,8 @@ for (const [theme, width] of [['wide', 1200], ['narrow', 375]]) {
     ['grant request form open', `#/projects/${projectId}/people`, 'Record a request'],
     ['finding form open', `#/projects/${projectId}/people`, 'Record finding'],
     // The boxes moved to the project's Settings: each one's Change form (spec 7.2).
-    ['project approvals form open', `#/projects/${closeB}/settings`, 'main button[data-opener="approvals"]'],
+    ['project approvals form open', `#/projects/${closeB}/settings`, 'main button[data-opener="approvals/approvals"]'],
+    ['Project Manager review of AI proposals, form open', `#/projects/${closeB}/settings`, 'main button[data-opener="approvals/pmReview"]'],
     ['department move form open', `#/projects/${projectId}/settings`, 'main button[data-opener="department"]'],
     ['record deletion form open', `#/projects/${projectId}/settings`, 'main button[data-opener="record-deletion"]'],
     ['propose form open', `#/projects/${recordsId}/proposals`, 'Propose something'],

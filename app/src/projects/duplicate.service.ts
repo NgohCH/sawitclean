@@ -125,6 +125,7 @@ interface Offer {
   stages: Array<{ id: string; name: string; substages: string[] }>;
   holidays: Array<{ id: string; date: string; name: string }>;
   requiredApprovals: number | null;
+  pmReviewsAi: boolean;
   notifications: ProjectRow;
   outputs: OutputChoices;
   /** Exceptions the original has that a project may not set now, so they are not carried. */
@@ -217,6 +218,7 @@ export class DuplicateService {
       stages,
       holidays: carried.holidays,
       requiredApprovals: carried.requiredApprovals,
+      pmReviewsAi: carried.pmReviewsAi,
       notifications: carried.notifications,
       outputs: carried.outputs,
       notCarried: carried.notCarried,
@@ -495,7 +497,7 @@ export class DuplicateService {
   private readSettings(
     input: unknown,
     offer: Offer,
-  ): { requiredApprovals: number | null; notifications: ProjectRow; outputs: OutputChoices } {
+  ): { requiredApprovals: number | null; pmReviewsAi: boolean; notifications: ProjectRow; outputs: OutputChoices } {
     const s = obj(input);
     const requiredApprovals = s.requiredApprovals === undefined ? offer.requiredApprovals : s.requiredApprovals;
     if (requiredApprovals !== null && requiredApprovals !== offer.requiredApprovals) bad(APPROVALS_KEPT);
@@ -513,7 +515,7 @@ export class DuplicateService {
     const isDefault = (k: keyof OutputChoices) => sameValue(outputs[k], DEFAULT_OUTPUTS[k]);
     if (!(isDefault('inputFormats') && isDefault('outputFormats')) && !offer.mayChange.formats) bad(NOT_DELEGATED.formats);
     if (!isDefault('exportRoles') && !offer.mayChange.exportRoles) bad(NOT_DELEGATED.exportRoles);
-    return { requiredApprovals: requiredApprovals as number | null, notifications, outputs };
+    return { requiredApprovals: requiredApprovals as number | null, pmReviewsAi: offer.pmReviewsAi, notifications, outputs };
   }
 
   private readTasks(

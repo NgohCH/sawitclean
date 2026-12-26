@@ -73,7 +73,7 @@ Reopening returns the question to Open, retaining earlier answers under current 
 
 | Action | Who may perform it | Conditions |
 | --- | --- | --- |
-| Authorise the initial decision | Project Owner or Project Sponsor | Follow proposal review and authorisation rules. |
+| Authorise the initial decision | Project Owner or Project Sponsor; the Project Manager too when the AI proposed it (D203) | Follow proposal review and authorisation rules. |
 | Authorise a substantive replacement | Project Owner or Project Sponsor | Create a newly authorised version linked to its predecessor. |
 | Authorise withdrawal | Project Owner or Project Sponsor | Follow the proposal/amendment authorisation process; preserve the withdrawal and prior decision history. |
 

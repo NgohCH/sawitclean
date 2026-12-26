@@ -23,6 +23,7 @@ interface Candidate {
   link: string | null;
   triggerId: string;
   fireAt: Date;
+  kind: string;
   recordKind: string;
   recordId: string;
   detail: Record<string, unknown> | null;
@@ -34,15 +35,21 @@ interface Candidate {
   /** The person was away on the day (UTC+8) the trigger fired: the notice waits for the first daily email after. */
   firedAway: boolean;
   projectActive: boolean;
+  projectOpen: boolean;
   /** Fired before the project's latest return to Active from Deferred or Closed (the resumption summary replaces it). */
   beforeResumption: boolean;
 }
 
+/** The weekly reminder of unfinished documents: the one notice also emailed while the project is Draft or Planned. */
+const DOCUMENTS_DUE = 'documents_due';
+
 /** What must still hold for a line to be worth sending (rechecked by the dispatcher before every attempt). */
-export function checkFor(c: Pick<Candidate, 'recordKind' | 'recordId' | 'projectId' | 'detail'> & { userId?: string }): Relevance {
+export function checkFor(c: Pick<Candidate, 'recordKind' | 'recordId' | 'projectId' | 'detail'> & { userId?: string; kind?: string }): Relevance {
   const d = c.detail ?? {};
   // A mention (D164): still worth sending only while the message is visible and the person still reads it.
   if (c.recordKind === 'message') return { kind: 'message', messageId: c.recordId, userId: String(c.userId ?? d.userId) };
+  // Unfinished documents (guided mode): also before the project is Active, while the person is its PM and something is due.
+  if (c.kind === DOCUMENTS_DUE) return { kind: 'documents_due', projectId: c.projectId, userId: String(c.userId) };
   if (c.recordKind === 'task') return { kind: 'task', taskId: c.recordId, dueOn: String(d.dueOn), reopenCount: Number(d.reopenCount ?? 0) };
   if (c.recordKind === 'risk') return { kind: 'risk', riskId: c.recordId, reviewOn: String(d.reviewOn) };
   return { kind: 'project_active', projectId: c.projectId };
@@ -71,7 +78,7 @@ export async function mailDue(pool: Pool, now: Date, appUrl: string): Promise<nu
   const rows = (
     await pool.query(
       `SELECT n.id, n.user_id AS "userId", n.project_id AS "projectId", n.urgent, n.summary, n.link, n.trigger_id AS "triggerId",
-              t.fire_at AS "fireAt", t.record_kind AS "recordKind", t.record_id AS "recordId", t.detail,
+              t.fire_at AS "fireAt", t.kind, t.record_kind AS "recordKind", t.record_id AS "recordId", t.detail,
               COALESCE((t.detail->>'minimal')::boolean, false) AS minimal,
               p.name AS "projectName", u.email, COALESCE(ep.choice, 'daily_urgent_immediate') AS choice,
               EXISTS (SELECT 1 FROM away_periods a WHERE a.user_id = n.user_id AND a.removed_at IS NULL
@@ -79,7 +86,7 @@ export async function mailDue(pool: Pool, now: Date, appUrl: string): Promise<nu
               EXISTS (SELECT 1 FROM away_periods a WHERE a.user_id = n.user_id AND a.removed_at IS NULL
                          AND a.starts_on <= ((t.fire_at AT TIME ZONE 'UTC') + interval '8 hours')::date
                          AND a.ends_on >= ((t.fire_at AT TIME ZONE 'UTC') + interval '8 hours')::date) AS "firedAway",
-              p.status = 'active' AS "projectActive",
+              p.status = 'active' AS "projectActive", p.status IN ('draft', 'planned', 'active') AS "projectOpen",
               COALESCE(t.fire_at < (SELECT max(pt.at) FROM project_transitions pt
                                      WHERE pt.project_id = p.id AND pt.to_status = 'active' AND pt.from_status IN ('deferred', 'closed')),
                        false) AS "beforeResumption"
@@ -106,7 +113,8 @@ export async function mailDue(pool: Pool, now: Date, appUrl: string): Promise<nu
   const groups = new Map<string, Candidate[]>();
   for (const r of rows) {
     if (neverIds.has(r.id) || r.away) continue;
-    if (!r.minimal && !r.projectActive) continue; // held while the project is not Active
+    // Held while the project is not Active; a reminder of unfinished documents is for the time before that too.
+    if (!r.minimal && !(r.kind === DOCUMENTS_DUE ? r.projectOpen : r.projectActive)) continue;
     // The minimal Administrator fallback goes in its own email, checked against the Administrator role.
     const k = `${r.userId}|${r.projectId}|${r.minimal}`;
     groups.set(k, [...(groups.get(k) ?? []), r]);

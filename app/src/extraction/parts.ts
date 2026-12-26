@@ -157,7 +157,7 @@ const plain = (s: string | null): string => words(s ?? '').join(' ').toLowerCase
 const telling = (s: string): string[] => words(s).filter((w, i) => /\p{N}/u.test(w) || (i > 0 && /^\p{Lu}/u.test(w))).map((w) => w.toLowerCase());
 
 /** How alike two wordings are, from 0 to 1; 0 when each names something the other does not (another person, another number). */
-function alike(a: string, b: string): number {
+export function alike(a: string, b: string): number {
   const x = new Set(words(a).map((w) => w.toLowerCase()));
   const y = new Set(words(b).map((w) => w.toLowerCase()));
   if (telling(a).some((w) => !y.has(w)) && telling(b).some((w) => !x.has(w))) return 0;

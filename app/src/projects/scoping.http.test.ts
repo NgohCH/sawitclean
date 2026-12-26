@@ -66,8 +66,8 @@ describe('notes, extraction and review inside projects', { skip: SKIP_NO_DB }, (
     assert.equal((await member.request('POST', `/notes/${sourceId}/versions/1/extractions`)).status, 403);
     const a = await approve(member);
     assert.equal(a.status, 403);
-    assert.equal(a.body.message, 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.');
-    assert.equal((await approve(pm)).status, 403, 'the PM is not an Owner or Sponsor');
+    assert.equal(a.body.message, 'Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active.');
+    assert.equal((await approve(pm)).status, 200, 'the PM reviews AI proposals');
     assert.equal((await approve(owner)).status, 200);
   });
 

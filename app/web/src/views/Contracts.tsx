@@ -6,6 +6,7 @@ import {
 } from '../contracts.ts';
 import { plural } from '../format.ts';
 import { filenameFromDisposition } from '../outputs.ts';
+import { saveBlob } from '../saveBlob.ts';
 import { type Column, DataTable } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { ContractEditor, errText, useLookups } from './ContractForms.tsx';
@@ -14,18 +15,6 @@ import { Button, ButtonLink } from '../ui/Button.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
 const STATUS_CHOICES: { value: string; text: string }[] = REPORT_STATUSES.map((s) => ({ value: s, text: s === 'open' ? 'Open' : s === 'all' ? 'Any status' : STATUS_LABEL[s] }));
-
-/** Gives the person a file already fetched, as a download. */
-export function saveBlob(blob: Blob, name: string): void {
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 0);
-}
 
 /** The end date and the notice deadline, each kept on one line: "1 Dec 26 / 30 Jan 27" breaks only between them. */
 function endsCell(r: ReportRow) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MILESTONE_BOX_HELP, MILESTONE_BOX_LABEL, milestoneBoxBlocked, overviewMilestoneLines, filterTasks, milestoneDateLine, milestoneLabel, milestoneText, missedMilestonesLine, nextMilestoneLine, readTaskFilter } from './milestones.ts';
+import { MILESTONE_BOX_HELP, MILESTONE_BOX_LABEL, milestoneBoxBlocked, overviewMilestoneLines, filterTasks, milestoneDateLine, milestoneLabel, milestoneText, missedMilestonesLine, nextMilestoneLine, readTaskFilter, recordsShown, taskFilterInForce, taskFiltersOffered } from './milestones.ts';
 
 const m = (status: string, dueOn: string, isMilestone = true) => ({ isMilestone, status, dueOn });
 
@@ -70,4 +70,27 @@ test('Mine keeps the tasks assigned to me (U13)', () => {
   assert.deepEqual(filterTasks(t, 'mine', '2026-11-09', 'me').map((x) => x.id), ['a']);
   assert.deepEqual(filterTasks(t, 'mine', '2026-11-09'), []);
   assert.equal(readTaskFilter('mine'), 'mine');
+});
+
+test('Accepted by the Project Manager keeps only the marked tasks, questions, decisions and risks', () => {
+  const t = [
+    { id: 'a', status: 'in_progress', dueOn: '2026-12-01', acceptedByPm: true },
+    { id: 'b', status: 'in_progress', dueOn: '2026-12-01', acceptedByPm: false },
+    { id: 'c', status: 'in_progress', dueOn: '2026-12-01' },
+  ];
+  assert.deepEqual(filterTasks(t, 'accepted-by-pm', '2026-11-09').map((x) => x.id), ['a']);
+  assert.equal(readTaskFilter('accepted-by-pm'), 'accepted-by-pm');
+  assert.deepEqual(recordsShown(t, 'accepted-by-pm').map((x) => x.id), ['a']);
+  // The other filters are about tasks: they leave questions, decisions and risks as they are.
+  for (const f of ['all', 'mine', 'milestones', 'missed-milestones'] as const) assert.equal(recordsShown(t, f).length, 3);
+});
+
+test('that filter is offered, and in force, only while a record of any kind has the mark', () => {
+  const none = { tasks: [{ acceptedByPm: false }], questions: [{}], decisions: [], risks: [] };
+  const one = { ...none, risks: [{ acceptedByPm: true }] };
+  assert.deepEqual(taskFiltersOffered(none).map((f) => f.label), ['All tasks', 'Mine', 'Milestones only', 'Missed milestones']);
+  assert.deepEqual(taskFiltersOffered(one).map((f) => f.label), ['All tasks', 'Mine', 'Milestones only', 'Missed milestones', 'Accepted by the Project Manager']);
+  assert.equal(taskFilterInForce('accepted-by-pm', none), 'all');
+  assert.equal(taskFilterInForce('accepted-by-pm', one), 'accepted-by-pm');
+  assert.equal(taskFilterInForce('mine', none), 'mine');
 });

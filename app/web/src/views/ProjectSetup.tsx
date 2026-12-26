@@ -4,6 +4,7 @@ import { go } from '../App.tsx';
 import {
   SETUP_STEPS,
   type SetupStep,
+  afterSetupHref,
   beforePlanned,
   finishedNotice,
   leaveSetupNotice,
@@ -145,7 +146,7 @@ function ProjectSteps({ projectId, step, meId }: { projectId: string; step: Setu
         project.id,
         how === 'finished' ? finishedNotice(beforePlanned(project.memberships, project.invitations)) : 'The setup guide is hidden for this project. Nothing you saved in it was undone.',
       );
-      go(`#/projects/${project.id}`);
+      go(how === 'finished' ? afterSetupHref(project) : `#/projects/${project.id}`);
     } catch (e) {
       setError({ text: errText(e) });
       setBusy(false);

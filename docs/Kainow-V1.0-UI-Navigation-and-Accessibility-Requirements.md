@@ -102,6 +102,8 @@ Present the proposal, supporting evidence, attribution and missing fields togeth
 
 AI proposals retain both a **dashed outline** and an **“AI proposed”** label. Colour alone is insufficient. Authorised records must remain visibly distinguishable from drafts and proposals after personalisation.
 
+AI proposals that say the same thing are shown together as one group, each still with its own source passage. A combined wording written by the AI is labelled as such, and a group whose proposals may not agree says so and has nothing chosen beforehand (D204). A record accepted by the Project Manager alone says so in words, not by colour (D203).
+
 Before submission, clearly identify:
 
 - The items selected for the action.

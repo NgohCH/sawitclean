@@ -16,6 +16,7 @@ const KIND_WORDS: Record<string, string> = {
   task_due: 'Tasks due',
   risk_review_due: 'Risk reviews due',
   risk_review_missed: 'Risk reviews missed',
+  documents_due: 'Documents to finish',
   assignee_unavailable: 'Assignees away',
   message: 'Messages',
   notice: 'Announcements',

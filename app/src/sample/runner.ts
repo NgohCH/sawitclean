@@ -173,6 +173,7 @@ export class SampleRunner implements OnApplicationShutdown {
         codeSender: { send: async () => never(), sendLinkCode: async () => never(), sendSetupInvitation: async () => never() },
         storageConnectors: { forDestination: async () => never(), forNew: async () => never() },
         extractionQueue: { enqueue: nothing },
+        comparisonQueue: { enqueue: nothing },
         analysisQueue: { enqueue: nothing },
         assistQueue: { enqueue: nothing },
         emailNudge: { nudge: nothing },

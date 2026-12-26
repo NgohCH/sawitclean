@@ -46,6 +46,7 @@ What each move needs:
 
 - **Move to Planned**: the required roles accepted (a Project Manager, a Member who is not the Project Manager, and an Owner or a Sponsor; their roles may start later). See [People and roles](15-people-and-roles.md).
 - **Make Active**, **Fast-track to Active**, **Resume** and **Reopen**: the required roles Active today, and, with seven or more people, nobody holding two of Project Manager, Owner and Sponsor (a Sponsor is not required). The count includes people whose roles start later.
+- **Make Active** and **Fast-track to Active**, when the project's PM guide is on: if the charter or scope statement is neither approved nor skipped, Kainow warns you and asks for a **Reason**, then goes ahead. See [Documents and the PM guide](27-documents-and-pm-guide.md).
 - Closing: see Closing a project, below.
 
 ## Stages
@@ -124,6 +125,8 @@ Anyone with a role can open the Closing tab and read the list. Others see: "You 
 ### Ready to close?
 
 The top box says **Ready** or **Not ready yet**, with "Ready to close." or "… items still need a disposition."
+
+If the project uses the PM guide and its closing report is not finished, a note says so to the Project Manager, Deputies, the Owner and Sponsors, with a link to it. You can close the project without it.
 
 ### What happens to each open item
 

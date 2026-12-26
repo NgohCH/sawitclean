@@ -27,6 +27,7 @@ export type ProjectAction =
   | 'proposal.edit'
   | 'meeting_date.set'
   | 'proposal.review'
+  | 'ai_proposal.review'
   | 'project.archive'
   | 'proposal.submit'
   | 'audience.change'
@@ -66,6 +67,9 @@ export type ProjectAction =
   | 'output.delete'
   | 'output.restore'
   | 'evidence.add'
+  | 'document.write'
+  | 'document.manage'
+  | 'document.approve_request'
   | 'resource.view'
   | 'resource.edit'
   | 'finance.record'
@@ -334,6 +338,12 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     states: ['planned', 'active'],
     refusal: 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.',
   },
+  // AI proposals only; the project's switch can take it from the Project Manager (changes/approvers.ts).
+  'ai_proposal.review': {
+    roles: ['pm', 'owner', 'sponsor'],
+    states: ['planned', 'active'],
+    refusal: 'Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active.',
+  },
   'output.submit': {
     roles: ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'],
     states: OPEN,
@@ -371,6 +381,22 @@ export const PROJECT_MATRIX: Readonly<Record<ProjectAction, MatrixRow>> = {
     roles: ['pm', 'deputy_pm', 'owner', 'sponsor', 'member'],
     states: ['active'],
     refusal: EVIDENCE,
+  },
+  // Project documents (guided mode, spec A2). Reading one is not a row: it depends on its Restricted mark (documents/access.ts).
+  'document.write': {
+    roles: ['pm', 'deputy_pm'],
+    states: OPEN,
+    refusal: 'Only the Project Manager or a Deputy can write project documents, and not while the project is Deferred or Closed.',
+  },
+  'document.manage': {
+    roles: ['pm'],
+    states: OPEN,
+    refusal: 'Only the Project Manager can restrict, skip or bring back a project document, and not while the project is Deferred or Closed.',
+  },
+  'document.approve_request': {
+    roles: ['pm', 'deputy_pm'],
+    states: OPEN,
+    refusal: 'Only the Project Manager or a Deputy can ask for a project document to be approved, and not while the project is Deferred or Closed.',
   },
 };
 

@@ -718,6 +718,39 @@ describe('cleaning engine (spec 7.4)', { skip: SKIP_NO_DB }, () => {
     assert.equal(await read(), reason);
   });
 
+  test('a credential in a note is cleaned from project documents, skip reasons and guide reasons too, and restored', async () => {
+    const project = await newProject();
+    const { source } = await seedSource(project, `The key is ${SECRET}`);
+    const doc = uuidv7();
+    // At the limits, so the longer marker must be let through.
+    const reason = `${'r'.repeat(1000 - SECRET.length - 1)} ${SECRET}`;
+    const body = `${'b'.repeat(100_000 - SECRET.length - 1)} ${SECRET}`;
+    await pool.query(
+      `INSERT INTO project_documents (id, project_id, key, sections, created_by, created_at, skipped_at, skipped_by, skip_reason) VALUES ($1, $2, 'charter', $3, $4, now(), now(), $4, $5)`,
+      [doc, project, JSON.stringify([{ heading: 'Purpose', hint: `Not ${SECRET}` }]), user, reason],
+    );
+    await pool.query(`INSERT INTO project_document_versions (id, document_id, version_no, body, status, created_by, created_at) VALUES ($1, $2, 1, $3, 'approved', $4, now())`, [uuidv7(), doc, body, user]);
+    await pool.query(`INSERT INTO project_document_events (id, document_id, kind, actor_id, at, reason) VALUES ($1, $2, 'skipped', $3, now(), $4)`, [uuidv7(), doc, user, reason]);
+    await pool.query(`INSERT INTO guide_items (project_id, key, state, reason, by_id, at) VALUES ($1, 'handover', 'not_needed', $2, $3, now())`, [project, reason, user]);
+    const read = async () =>
+      (
+        await pool.query(
+          `SELECT v.body, d.skip_reason AS skip, d.sections::text AS sections, e.reason AS event, g.reason AS guide
+             FROM project_documents d JOIN project_document_versions v ON v.document_id = d.id JOIN project_document_events e ON e.document_id = d.id
+             JOIN guide_items g ON g.project_id = d.project_id WHERE d.id = $1`,
+          [doc],
+        )
+      ).rows[0] as Record<string, string>;
+    const before = await read();
+    const { caseId } = await clean(project, 'source', source);
+    for (const [name, value] of Object.entries(await read())) {
+      assert.equal(fragmentIn(value), undefined, `${name} still holds a piece of the secret`);
+      assert.ok(value.includes(MARKER), `${name} shows the marker`);
+    }
+    await tx((c) => restoreOriginals(c, key, caseId));
+    assert.deepEqual(await read(), before);
+  });
+
   test('a full-length AI connection label is cleaned and restored', async () => {
     const project = await newProject();
     const task = await seedTask(project, 'Rotate the key');
@@ -845,6 +878,48 @@ describe('cleaning engine (spec 7.4)', { skip: SKIP_NO_DB }, () => {
     await tx((c) => restoreOriginals(c, key, caseId));
     assert.ok((await kept()).answer.includes(SECRET), 'put back when the report was a mistake');
   });
+
+  for (const reported of ['source', 'proposal'] as const) {
+    test(`the combined wording of a group, its comparison's failure and what it cost are cleaned with the ${reported}`, async () => {
+      const project = await newProject();
+      const { source, version } = await seedSource(project, `The pw is ${SECRET} for now.`);
+      const item = await seedItem(version, `pw is ${SECRET}`, null);
+      const run = (await pool.query(`SELECT run_id FROM extraction_items WHERE id = $1`, [item])).rows[0].run_id;
+      const comparison = uuidv7();
+      const group = uuidv7();
+      await pool.query(
+        `INSERT INTO proposal_comparisons (id, run_id, requested_by, item_ids, status, failure_code, failure_detail, created_at)
+         VALUES ($1, $2, $3, $4, 'failed', 'provider_error', $5, now())`,
+        [comparison, run, user, [item], `Refused: ${SECRET}`],
+      );
+      await pool.query(
+        `INSERT INTO proposal_groups (id, run_id, comparison_id, kind, combined_text, combined_owner, combined_due, status)
+         VALUES ($1, $2, $3, 'action', $4, $5, $6, 'open')`,
+        [group, run, comparison, `Rotate ${SECRET}`, `Holder of ${SECRET}`, `before ${SECRET} expires`],
+      );
+      await pool.query(`INSERT INTO proposal_group_items (group_id, item_id, position) VALUES ($1, $2, 0)`, [group, item]);
+      await pool.query(
+        `INSERT INTO ai_spend_entries (id, request_id, attempt_no, created_at, updated_at, status, purpose, model_id, input_usd_per_million_micro,
+           cached_input_usd_per_million_micro, output_usd_per_million_micro, myr_per_usd_micro, estimate_micro_myr, amount_micro_myr, note, project_id)
+         VALUES ($1, $2, 1, now(), now(), 'uncertain', 'extraction', 'm', 1, 1, 1, 1, 1, 1, $3, $4)`,
+        [uuidv7(), comparison, `Refused: ${SECRET}`, project],
+      );
+      const { caseId } = await clean(project, reported, reported === 'source' ? source : item);
+      const kept = async () =>
+        Object.values(
+          (
+            await pool.query(
+              `SELECT g.combined_text, g.combined_owner, g.combined_due, c.failure_detail, e.note
+                 FROM proposal_groups g JOIN proposal_comparisons c ON c.id = g.comparison_id JOIN ai_spend_entries e ON e.request_id = c.id WHERE g.id = $1`,
+              [group],
+            )
+          ).rows[0],
+        ) as string[];
+      for (const value of await kept()) assert.ok(!value.includes(SECRET) && value.includes(MARKER), value);
+      await tx((c) => restoreOriginals(c, key, caseId));
+      for (const value of await kept()) assert.ok(value.includes(SECRET), 'put back when the report was a mistake');
+    });
+  }
 
   test('without the setting the same UPDATE is refused', async () => {
     const project = await newProject();

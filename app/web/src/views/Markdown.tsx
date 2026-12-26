@@ -11,13 +11,17 @@ export function Markdown({
   idPrefix,
   known,
   onMarker,
+  headingLevel,
 }: {
   markdown: string;
   idPrefix: string;
   /** Markers that have a source to jump to; others print as plain text. */
   known: (marker: string) => boolean;
   onMarker: (marker: string) => void;
+  /** Prints headings as real headings of this level (a project document); otherwise as strong text. */
+  headingLevel?: 3 | 4;
 }) {
+  const Heading = `h${headingLevel ?? 3}` as 'h3' | 'h4';
   const blocks: Block[] = parseMarkdown(markdown);
   const inline = (parts: Inline[]) =>
     parts.map((p, i) => {
@@ -39,6 +43,7 @@ export function Markdown({
     <>
       {blocks.map((b, i) => {
         if (b.t === 'p') return <p key={i}>{inline(b.inlines)}</p>;
+        if (b.t === 'h' && headingLevel) return <Heading key={i}>{inline(b.inlines)}</Heading>;
         if (b.t === 'h') return <p key={i}><strong>{inline(b.inlines)}</strong></p>;
         if (b.t === 'table')
           return (

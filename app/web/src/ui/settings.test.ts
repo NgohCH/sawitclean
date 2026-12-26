@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { SETTINGS_CATALOGUE, filterSettings, summaryCounts } from './settings.ts';
 
 test('the catalogue has the settings of spec 7.8 and the task settings, in order, with unique keys and addresses', () => {
-  assert.equal(SETTINGS_CATALOGUE.length, 22);
-  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.key)).size, 22);
-  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.href)).size, 22);
+  assert.equal(SETTINGS_CATALOGUE.length, 23);
+  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.key)).size, 23);
+  assert.equal(new Set(SETTINGS_CATALOGUE.map((s) => s.href)).size, 23);
   assert.deepEqual(SETTINGS_CATALOGUE.map((s) => s.title), [
     'Organisation', 'People and access', 'Departments', 'Email domains', 'Leadership access',
-    'Approvals', 'Reminders and email', 'Access and records', 'Task settings', 'Sample project', 'Sign-in', 'Resources and finance', 'Report types', 'Stage templates',
+    'Approvals', 'Reminders and email', 'Access and records', 'Task settings', 'Sample project', 'Sign-in', 'Resources and finance', 'Report types', 'Stage templates', 'Document templates',
     'AI', 'Email delivery', 'Storage',
     'Operations', 'Go-live checklist', 'Setup guide', 'Escalated feedback', 'Security review',
   ]);
@@ -18,7 +18,7 @@ test('the catalogue has the settings of spec 7.8 and the task settings, in order
 
 test('filterSettings matches title and purpose, ignoring case', () => {
   assert.deepEqual(filterSettings(SETTINGS_CATALOGUE, 'remind').map((s) => s.title), ['Reminders and email']);
-  assert.equal(filterSettings(SETTINGS_CATALOGUE, '  ').length, 22);
+  assert.equal(filterSettings(SETTINGS_CATALOGUE, '  ').length, 23);
   assert.equal(filterSettings(SETTINGS_CATALOGUE, 'zzzz').length, 0);
 });
 

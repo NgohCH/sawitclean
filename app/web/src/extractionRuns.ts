@@ -14,7 +14,7 @@ const STATUS_TEXT: Record<Run['status'], string> = {
 
 /** Shown before a long note is read; null for one read whole. */
 export const longNoteHint = (partsNeeded: number): string | null =>
-  partsNeeded > 1 ? `This note is long. Kainow will read it in about ${partsNeeded} parts. Each part uses some of the AI allowance.` : null;
+  partsNeeded > 1 ? `This note is long. Kainow will read it in about ${partsNeeded} parts. Each part, and looking for repeats, uses some of the AI allowance.` : null;
 
 /** The state of a run in a few words. Between two parts it waits for its turn, but to the reader it is still reading. */
 export function runWord(run: Run): string {

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
+import { mayReviewAi } from '../changes/approvers';
 import { ChangesService, changeMayApprove, eligibleApprovers, listedRequestSql } from '../changes/changes.service';
 import { isManager as preparesDeadlineReview } from '../changes/deadline-handlers';
 import type { RequestRow } from '../changes/handlers';
@@ -8,6 +9,8 @@ import type { ChangeKind } from '../changes/rules';
 import { PG_POOL } from '../db/database.module';
 import { waitingRuns } from '../extraction/extraction.service';
 import { liveRecordSql, liveSourceSql, notHeldSql, unheldRecordSql } from '../history/deleted-sql';
+import { definition } from '../documents/catalogue';
+import { dueInProjects, toFinish } from '../documents/reminders';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { archiveState } from '../projects/archive';
 import type { GrantRow } from '../projects/grants';
@@ -32,7 +35,7 @@ import { roleRequestStateSql } from '../projects/role-requests.service';
 
 export type NeedsYouKind =
   | 'approval' | 'minutes' | 'question' | 'copies' | 'deadline_review' | 'resources'
-  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal' | 'role_request';
+  | 'overdue' | 'blocked' | 'due_soon' | 'risk_review' | 'proposal' | 'role_request' | 'document';
 
 /**
  * How urgent each kind is, as the web groups them (web/src/ui/attention.ts KIND_GROUP): Overdue 0, Review and decisions 1,
@@ -51,6 +54,7 @@ export const URGENCY: Record<NeedsYouKind, 0 | 1 | 2 | 3> = {
   resources: 3,
   due_soon: 3,
   risk_review: 3,
+  document: 3,
 };
 
 export interface NeedsYouItem {
@@ -137,6 +141,7 @@ const KIND_LABEL: Record<ChangeKind, string> = {
   reconcile_completion: 'Confirm work finished during a pause',
   risk_handover: 'Take over a risk',
   approve_output: 'Approve an output',
+  approve_document: 'Approve a document',
   set_budget: 'Set the budget',
   finance_adjustment: 'Adjust a spending entry',
   amend_shared_item: 'Change a shared item',
@@ -158,12 +163,13 @@ const recordLink = (projectId: string, id: string) => `#/projects/${projectId}/w
 
 
 /** Where an approval is acted on in the web app. */
-function approvalLink(r: RequestRow & { runId: string | null; hasCause?: boolean }): string {
+function approvalLink(r: RequestRow & { runId: string | null; hasCause?: boolean; documentKey?: string | null }): string {
   const base = `#/projects/${r.projectId}`;
   if (r.kind === 'deadline_review') return `${base}/deadline-review`;
   // A reschedule (11a.4, spec §7): its batch is approved in one click on the Timeline tab, above the Gantt chart.
   if (r.kind === 'reschedule_task' || (r.kind === 'amend_shared_item' && r.hasCause)) return `${base}/timeline`;
   if (r.kind === 'risk_handover') return `${base}/work`;
+  if (r.documentKey) return `${base}/documents/${r.documentKey}`;
   if (r.targetKind === 'extraction_item') return r.runId ? `#/runs/${r.runId}` : `${base}/notes`;
   if (r.targetKind === 'human_proposal') return `${base}/notes/${r.targetId}`;
   if (r.targetKind === 'task') return taskLink(r.projectId, r.targetId);
@@ -324,6 +330,7 @@ export class PersonalDashboardService {
       ...taskNeeds,
       ...(await this.blocked(user, readable.map((c) => c.ctx))).map((r) => taskItem('blocked', r)),
       ...(await this.riskReviews(user, readableIds, soonEnds, nameOf)),
+      ...(await this.documentsToFinish(readable.map((c) => c.ctx), nameOf)),
       ...requestNeeds,
     ]);
     // Grouped under the parent for those who read it; a sub-project's Member reads only their own sub-project, ungrouped.
@@ -344,10 +351,10 @@ export class PersonalDashboardService {
   /**
    * Pending requests the viewer may approve now and has not approved: the list view's filter (`listedRequestSql`, which
    * keeps finance requests to finance readers) and its check (`changeMayApprove` with the kind's handler block, so a
-   * finance request while tracking is off is not offered).
+   * finance request while tracking is off is not offered). The Project Manager is offered only AI proposals.
    */
   private async approvals(user: AuthUser, ctxs: ProjectContext[], today: string, nameOf: (id: string) => string): Promise<NeedsYouItem[]> {
-    const mine = ctxs.filter((c) => eligibleApprovers(c).includes(user.id));
+    const mine = ctxs.filter((c) => eligibleApprovers(c).includes(user.id) || mayReviewAi(c).allowed);
     if (mine.length === 0) return [];
     const byId = new Map(mine.map((c) => [c.project.id, c]));
     const rows = (
@@ -357,14 +364,15 @@ export class PersonalDashboardService {
                 decided_by AS "decidedBy", decided_at AS "decidedAt", reason,
                 (SELECT xi.run_id FROM extraction_items xi WHERE xi.id = change_requests.target_id) AS "runId",
                 (SELECT v.terms ? 'cause' FROM change_request_versions v WHERE v.request_id = change_requests.id AND v.version = change_requests.version) AS "hasCause",
-                (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE change_requests.target_kind = 'task' AND t.id = change_requests.target_id) AS "taskTitle"
+                (SELECT ${shown('t', 'task', 'title')} FROM tasks t WHERE change_requests.target_kind = 'task' AND t.id = change_requests.target_id) AS "taskTitle",
+                (SELECT dd.key FROM project_document_versions dv JOIN project_documents dd ON dd.id = dv.document_id WHERE dv.id = change_requests.target_id) AS "documentKey"
            FROM change_requests
           WHERE project_id = ANY($1::uuid[]) AND status = 'pending'
             AND ${listedRequestSql(true, '$2', '$3')}
           ORDER BY submitted_at, id`,
         [[...byId.keys()], user.id, today],
       )
-    ).rows as Array<RequestRow & { runId: string | null; hasCause: boolean | null; taskTitle: string | null }>;
+    ).rows as Array<RequestRow & { runId: string | null; hasCause: boolean | null; taskTitle: string | null; documentKey: string | null }>;
     if (rows.length === 0) return [];
     const given = groupBy(
       (
@@ -424,20 +432,24 @@ export class PersonalDashboardService {
           ? `${kind}: ${batch.every((b) => b.targetKind === 'task') ? plural(batch.length, 'task', 'tasks') : plural(batch.length, 'item', 'items')}`
           : r.taskTitle !== null
             ? `${kind}: ${r.taskTitle}`
-            : kind;
+            : r.documentKey !== null
+              ? `${kind}: ${definition(r.documentKey)?.title ?? r.documentKey}`
+              : kind;
       out.push({ kind: 'approval', projectId: r.projectId, projectName: nameOf(r.projectId), label, since: iso(r.submittedAt), link: approvalLink({ ...r, hasCause: r.hasCause === true }) });
     }
     return out;
   }
 
   /**
-   * Proposals waiting for review where the viewer may review them (`proposal.review`: the Owner and Sponsors, while the
-   * project is Planned or Active): each person's proposal on its own, and each AI run's proposals as one row. One with an
+   * Proposals waiting for review where the viewer may review them, while the project is Planned or Active: people's
+   * proposals and imports for the Owner and Sponsors (`proposal.review`), AI runs also for the Project Manager
+   * (`mayReviewAi`). Each person's proposal on its own, and each AI run's proposals as one row. One with an
    * authorisation waiting for approval is left out; it shows as that approval instead (D166 item 25).
    */
   private async proposals(user: AuthUser, ctxs: ProjectContext[], today: string, nameOf: (id: string) => string): Promise<NeedsYouItem[]> {
     const ids = ctxs.filter((c) => decide({ action: 'proposal.review', roles: c.roles, status: c.project.status }).allowed).map((c) => c.project.id);
-    if (ids.length === 0) return [];
+    const aiIds = ctxs.filter((c) => mayReviewAi(c).allowed).map((c) => c.project.id);
+    if (ids.length === 0 && aiIds.length === 0) return [];
     const people = (
       await this.pool.query(
         `SELECT h.id, h.project_id AS "projectId", h.proposed_at AS since, h.kind,
@@ -462,7 +474,7 @@ export class PersonalDashboardService {
         [ids],
       )
     ).rows as Array<{ id: string; projectId: string; fileName: string; since: Date; waiting: number }>;
-    const runs = await waitingRuns(this.pool, ids, user.id, today);
+    const runs = await waitingRuns(this.pool, aiIds, user.id, today);
     return [
       ...people.map((r) => ({
         kind: 'proposal' as const,
@@ -646,6 +658,19 @@ export class PersonalDashboardService {
       label: requestLabel(r.role, r.suggestedName, r.suggestedEmail),
       since: iso(r.createdAt),
       link: `#/projects/${r.projectId}/people`,
+    }));
+  }
+
+  /** The documents a guided project's PM still has to finish, as one line per project (guided mode); nobody else has it. */
+  private async documentsToFinish(ctxs: ProjectContext[], nameOf: (id: string) => string): Promise<NeedsYouItem[]> {
+    const due = await dueInProjects(this.pool, ctxs.filter((c) => c.roles.includes('pm')).map((c) => c.project.id));
+    return [...due].map(([id, documents]) => ({
+      kind: 'document' as const,
+      projectId: id,
+      projectName: nameOf(id),
+      label: toFinish(documents),
+      since: null,
+      link: `#/projects/${id}/documents`,
     }));
   }
 

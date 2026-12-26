@@ -646,7 +646,7 @@ describe('personal dashboard endpoint', { skip: SKIP_NO_DB }, () => {
     };
     assert.deepEqual(kinds(await me('owner'), 'proposal'), [expected]);
     assert.deepEqual(kinds(await me('mem'), 'proposal'), []);
-    assert.deepEqual(kinds(await me('pm'), 'proposal'), []);
+    assert.deepEqual(kinds(await me('pm'), 'proposal'), [expected], 'the Project Manager may too');
 
     await t.pool.query(`UPDATE approval_policy SET required = 3`);
     const sent = await people.sponsor.request('POST', `/extractions/${run.runId}/items/${run.itemIds[0]}/authorise`, { sourceVersionId: run.versionId, assigneeId: ids.mem, dueOn: '2026-11-20' });

@@ -3,8 +3,10 @@ import { loadSpans } from '../analysis/transcript';
 import { writeAudit } from '../audit/audit';
 import { uuidv7 } from '../common/uuid7';
 import { shareSweeps } from '../quarantine/sweep-lock';
+import { createComparisons } from './comparison-runner';
 import type { ModelAnswer } from './model';
 import { type Part, mergeParts } from './parts';
+import { AUTO_COMPARE_FROM } from './repeats';
 
 /** The stored parts of a run (migration 0069) and the saving of a run's proposals, whole or from its parts. */
 
@@ -77,7 +79,10 @@ interface Saving {
   parts?: { done: number; total: number };
 }
 
-/** Writes the proposals and ends the run as succeeded, with its audit event. The caller holds the run and the sweep lock. */
+/**
+ * Writes the proposals and ends the run as succeeded, with its audit event. The caller holds the run and the sweep lock.
+ * A long list also gets its comparisons (unstartedComparisons); the caller's side sends their jobs after the commit.
+ */
 export async function saveProposals(client: PoolClient, s: Saving): Promise<void> {
   const { items, repeated, meetingDate } = s.merged;
   for (const [position, item] of items.entries()) {
@@ -113,6 +118,7 @@ export async function saveProposals(client: PoolClient, s: Saving): Promise<void
       ...(s.discussion ? { repeated } : {}), ...(s.parts ? { partsRead: s.parts.done, partsTotal: s.parts.total } : {}),
     },
   });
+  if (items.length >= AUTO_COMPARE_FROM) await createComparisons(client, { runId: s.runId, requestedBy: s.actorUserId, at: s.at });
 }
 
 /**

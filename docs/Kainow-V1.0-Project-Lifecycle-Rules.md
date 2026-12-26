@@ -42,6 +42,8 @@ A project does not require a planned end date. Dates and deadlines use UTC+8.
 | Planned → Closed | Project Owner or Project Sponsor | Outcome must be Abandoned; reason required. |
 | Closed → Active | Project Owner or Project Sponsor | Explicit reopening reason and stage required; previous closure remains in history. |
 
+**Advice, not a requirement (D201).** When a project whose PM guide is on goes from Draft or Planned to Active with a charter or scope statement neither approved nor skipped, Kainow warns and asks for a reason, then goes ahead. The missing documents and the reason are kept, and History shows them to the Project Manager and Deputies only; the reason of a fast track is shown to everyone. Resuming and reopening do not warn.
+
 These are the accepted transitions. Other transitions have not been authorised by this document and must not be inferred from a role's general management responsibilities.
 
 ## 4. Required roles and authority
@@ -106,6 +108,8 @@ An authorised person may resume the project or an Owner/Sponsor may close it dir
 - Unfinished tasks are never silently marked complete.
 - Closed project records remain read-only except explicit reopening, Q04 administrative restoration/archive operations and Q05 resume-review date amendments.
 - Closure retains project evidence, role/action attribution and history.
+
+A guided project with an unfinished closing report shows a note where it is closed; it does not stop the closure (D201). Closing withdraws document approvals that are still waiting (D205).
 
 Closure follows O11 below. Cancellation does not disguise undelivered objectives, and handover requires the receiving active project’s acceptance.
 

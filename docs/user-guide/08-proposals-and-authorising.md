@@ -1,6 +1,6 @@
 # Proposals and authorising
 
-*Anyone with a role in the project can see proposals and propose things. The Project Manager, the Owner and Sponsors can correct AI proposals. Only the Owner and Sponsors authorise or reject.*
+*Anyone with a role in the project can see proposals and propose things. The Project Manager, the Owner and Sponsors can correct, authorise and reject AI proposals. Only the Owner and Sponsors authorise or reject what people propose.*
 
 ## What this is for
 
@@ -9,7 +9,7 @@ Nothing becomes a task, decision, question or risk until a person with authority
 - **the AI**, which reads published notes and minutes and analysed discussion, and proposes items with the exact words it based them on;
 - **people**, who use **Propose something**.
 
-This chapter covers both, the review screen, the Authorise form, and how many approvals a project needs.
+This chapter covers both, the review screen, repeats, the Authorise form, and how many approvals a project needs.
 
 ## The Proposals tab
 
@@ -36,7 +36,7 @@ Runs with nothing left waiting are under **Reviewed**. You see only runs on sour
 
 ![The review screen: proposals on the left, the notes on the right with each quoted passage highlighted](images/review-screen.png)
 
-The heading reads **Review proposals**, with a running count: "3 to review, 1 approved, 1 rejected". Under it: "From …, version …. Approving a proposal confirms the quoted passage in this version says it."
+The heading reads **Review proposals**, with a running count: "3 to review, 1 approved, 1 rejected". When there are repeats, it also says how many groups, for example "31 groups of repeats". Under it: "From …, version …. Approving a proposal confirms the quoted passage in this version says it."
 
 - **Left:** the proposals. Each has a dashed outline and the **✦ AI proposed** tag, its position ("1 of 5"), its type (**Task**, **Decision**, **Question** or **Risk**), its wording, the owner as written, and its due date. Below that are the quoted passage, **Open this passage in its source**, and the buttons.
 - **Right:** the notes, with every quoted passage highlighted. Choose a passage to select its proposal. On a narrow screen, **Show in the notes** opens the notes on their own.
@@ -48,6 +48,8 @@ The heading reads **Review proposals**, with a running count: "3 to review, 1 ap
 - **r** opens the reject form for the selected proposal (see below).
 
 The screen's hint says "Keys: j and k move, a opens Authorise, r rejects."
+
+In a group of repeats, **a** and **r** do nothing, and **j** and **k** treat the group as one row.
 
 ### Due dates in proposals
 
@@ -79,6 +81,49 @@ Once a proposal is authorised, it can no longer be corrected here. The record is
 
 > **Kainow says:** "The quote appears … times in the notes. Choose the passage meant."\
 > **What to do:** pick the right place from the list. **Authorise** becomes available once you have chosen.
+
+## Repeats
+
+A long note often says the same thing more than once. The AI may then propose it more than once. Kainow puts such proposals together in a **group of repeats**, so that you can keep one and reject the others in one step.
+
+**Keeping one does not authorise it.** The proposal you keep is still waiting. You authorise it afterwards, like any other proposal.
+
+### When Kainow looks for repeats
+
+- **By itself**, when the AI has finished reading a note or a discussion and found **20 proposals or more**.
+- **When you ask.** On the review screen, choose **Look for repeats**. The Project Manager, a Deputy, the Owner or a Sponsor can do this, when at least two proposals are waiting.
+
+The page says "Looking for repeats" while it works. You can go on reviewing. If there are none, it says "No repeats found."
+
+Looking for repeats is one more AI request. It costs a little and uses some of the AI allowance. It counts for the person who had the note read, or who chose **Look for repeats**. When Kainow read a discussion or minutes by itself (automatic analysis), it counts for the project and the organisation, not for any one person. The note is not read again. Only the proposals are sent to the AI.
+
+### Working through a group
+
+The Project Manager, the Owner or a Sponsor can decide, while the project is Planned or Active. (The Project Manager cannot when the Owner or a Sponsor turned that off.) A Deputy and Members can see the groups.
+
+A group shows its type and how often it was said, for example "Decision · said 4 times". Under **Keep:** are the choices:
+
+- **Combined by AI**: one wording the AI wrote from all of them. Under it, **Based on passage** names the passage it will point to; you can pick another one from the list. This wording is chosen for you, but read it first.
+- each proposal, with its own words and its own passage.
+
+1. Read the choices and open the passages.
+2. Choose the one to keep. To change the combined wording, choose **Edit** beside it. You can change the wording, the owner and the due date. **Cancel** drops your change. You cannot edit it while Kainow is looking for repeats, or start **Look for repeats** while you are editing it.
+3. If one of them does not belong, choose **Not a repeat** on it. It goes back to the list on its own.
+4. Choose **Keep this one, reject the other 3** (the number changes with the group). This also saves what you changed in the combined wording.
+
+Kainow answers, for example, "Kept proposal 9, which is still to review. The other 3 were rejected as repeats of it." The rejected ones show the reason "Repeat of proposal 9." The one you kept lists the other places under **Also said here:**. If you kept the combined wording, its **Change history** says "Combined from 4 proposals".
+
+If they are not repeats at all, choose **These are not repeats**. The group ends and its proposals go back to the list. Kainow does not put proposals you separated together again.
+
+### These may not agree
+
+Some proposals are about the same thing but may say different things, for example two different dates. The group then says "These may not agree. Check before choosing." There is no combined wording, and nothing is chosen for you. Read the passages and choose the right one, or choose **These are not repeats**.
+
+### Compared by wording only
+
+Sometimes the AI cannot look for repeats, for example because the AI allowance is used up. Kainow then compares the words itself, and the page says "Compared by wording only: the AI allowance is used up." These groups are marked **Grouped by wording**. There is no combined wording and nothing is chosen for you.
+
+**Be careful with these groups.** Similar words can mean opposite things. "We will use A" and "We will not use A" look almost the same, so they can be put in one group. Read every proposal before you choose.
 
 ## People's proposals
 
@@ -117,13 +162,20 @@ When the Owner or a Sponsor authorises it, the person and date you chose are alr
    - **Repeats**, to make it a repeating task (see [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks)).
 4. Choose **Propose**. "Proposed. The Owner or a Sponsor reviews it."
 
-The proposal appears in the **Reviews** page and **Needs you** of the project's Owner and Sponsors (while the project is Planned or Active), as "Authorise a proposal: …". An AI run's waiting proposals appear there too, as one row such as "Review 3 proposals from Kick-off notes".
+The proposal appears in the **Reviews** page and **Needs you** of the project's Owner and Sponsors (while the project is Planned or Active), as "Authorise a proposal: …". An AI run's waiting proposals appear there too, as one row such as "Review 3 proposals from Kick-off notes". The Project Manager sees that row too, unless the Owner or a Sponsor turned off their right to accept AI proposals.
 
 It is labelled "Human proposal — no discussion source" with your name. It becomes a record only when the Owner or a Sponsor authorises it.
 
 ## Authorising
 
-Only the **Owner** or a **Sponsor** can authorise, and only while the project is **Planned** or **Active**. Choose **Authorise** on a proposal, or press **a** on the review screen. On the **Proposals** tab, **Authorise** and **Reject** open in a panel on the right, so the row you chose stays in view; ✕ or Esc closes it and puts you back on that row's button.
+Proposals can be authorised only while the project is **Planned** or **Active**. Who can do it depends on where the proposal came from:
+
+| Proposal | Who can authorise or reject it |
+| --- | --- |
+| **From the AI** | The Owner, a Sponsor or the Project Manager |
+| **From a person**, or imported from a spreadsheet | The Owner or a Sponsor |
+
+Choose **Authorise** on a proposal, or press **a** on the review screen. On the **Proposals** tab, **Authorise** and **Reject** open in a panel on the right, so the row you chose stays in view; ✕ or Esc closes it and puts you back on that row's button.
 
 ![The Authorise form open under a task proposal](images/authorise-form.png)
 
@@ -147,6 +199,23 @@ Choose **Authorise**. The record appears on the **Work** tab, linked both ways t
 For a repeating task the form says "Repeats …. The due date is the first copy's." and the date is labelled **First due date**. The planned start, the **Starts after** list and the subtask choices are switched off. Authorising it authorises the whole series.
 
 **Reject** on an AI proposal (or **r** on the review screen) opens a small form with a **Reason (optional)** box (up to 500 characters). The reason is shown on the rejected proposal, where other reviewers can read it. Choose **Reject** to reject it, or **Cancel** (or press Escape) to go back. Rejecting a person's proposal also asks for a **Reason**. A rejected AI proposal can still be authorised later. A rejected person's proposal cannot: "This proposal was rejected."
+
+### What the Project Manager accepts
+
+In every project the Project Manager may accept, edit and reject what the **AI** proposes. A Deputy may not. What **people** propose, and imported tasks, still need the Owner or a Sponsor.
+
+When the Project Manager decides without an Owner or Sponsor, Kainow marks it, so that everyone can see it:
+
+- The proposal says "Accepted by the Project Manager: …" or "Rejected by the Project Manager: …", with the name, the date and the time.
+- The task, decision, question or risk says **Accepted by the Project Manager** on the **Work** tab. A task's own page says it too.
+- On the **Work** tab, choose **Accepted by the Project Manager** in the **Show** box under **Tasks** to see only these. The questions, decisions and risks below then show only these as well. The choice appears once the project has such a record.
+- The project's **History** tab has a line for each one. Choose **Proposal** under **Kind** to see only these lines.
+
+An accepted proposal has no mark when an Owner or Sponsor also approved it. There is also no mark when the Project Manager is also the Owner or a Sponsor.
+
+The Project Manager can also reject an AI proposal that waits for a second approval, even when the Owner has approved it. The proposal is then rejected and marked, with the reason. The Owner or a Sponsor can still authorise it later.
+
+**Turning it off.** The Owner or a Sponsor can turn this off for the project: **Settings** tab, **Approvals**, **The Project Manager may accept and reject AI proposals**. It is on until they do. If an AI proposal was waiting for a second approval and the Project Manager had approved it, its approvals start again. What was already accepted stays accepted. See [Project settings](18-project-settings.md#approvals).
 
 ### Authorise several
 
@@ -205,14 +274,34 @@ A correction sets aside every approval already given to the batch, and Kainow sa
 ## How many approvals a project needs
 
 - By default, **one** approval: your click on **Authorise** is that approval, and the record is made at once.
-- An Enterprise Administrator can require **2** or **3** for the organisation. They can also let each project's Owner and Sponsors set their own count, shown on the project's Overview under **Approvals**.
-- With more than one, the proposal waits, for example "Waiting for 1 more approval. Another Owner or Sponsor can approve it …". Each approval must come from a different person who is an Active Owner or Sponsor. One person holding both roles counts once.
+- An Enterprise Administrator can require **2** or **3** for the organisation. They can also let each project's Owner and Sponsors set their own count, on the project's **Settings** tab under **Approvals**.
+- With more than one, the proposal waits, for example "Waiting for 1 more approval. Another Owner or Sponsor can approve it …". Each approval must come from a different person who is an Active Owner or Sponsor; for an AI proposal, the Project Manager counts too. One person holding both roles counts once.
+- For an **AI proposal**, the Project Manager's approval counts as one. With two approvals needed, the Project Manager and one Owner or Sponsor are enough. After the Project Manager has authorised it, Kainow says "An Owner or Sponsor can approve it from this proposal." After an Owner or Sponsor has, it says "The Project Manager or another Owner or Sponsor can approve it from this proposal."
 - The count is fixed when the request is made. Whoever changes it later (the Administrator, or the project's Owner or a Sponsor where allowed) chooses whether waiting requests keep their count or restart.
 - Approving your own proposal is allowed if you are an Owner or Sponsor.
+- When the Project Manager's right to accept AI proposals is turned off, waiting AI proposals the Project Manager had approved start their approvals again.
 
 ## Rules you will meet
 
-> **Kainow says:** "Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active."
+> **Kainow says:** "Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active."\
+> **Why:** this is about what people propose, and imported tasks.
+
+> **Kainow says:** "Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active."
+
+> **Kainow says:** "In this project only the Owner or a Sponsor can accept or reject AI proposals."\
+> **Why:** the Owner or a Sponsor turned off the Project Manager's right to accept them.
+
+> **Kainow says:** "This proposal was changed after you opened it. Check its wording, then authorise it again."
+
+> **Kainow says:** "These proposals changed while you were looking. The list now shows them as they are."\
+> **What to do:** look at the group again, then choose.
+
+> **Kainow says:** "Kainow is already looking for repeats in these proposals." / "There are not enough waiting proposals to compare."
+
+> **Kainow says:** "The source is held for a suspected credential, so its proposals cannot be compared."\
+> **What to do:** wait until the note or discussion is released. See [Held and deleted items](22-held-and-deleted-items.md).
+
+> **Kainow says:** "You are editing the combined wording. Cancel the edit to take a proposal out or to end the group."
 
 > **Kainow says:** "The project is missing a required role, so proposals cannot be approved until it is repaired."\
 > **Why:** while an Active project lacks an Active Project Manager, a Member who is not the Project Manager, or an Owner or Sponsor, nothing new can be approved. Rejecting still works.\

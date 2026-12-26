@@ -7,7 +7,7 @@ import type { Meaning } from './meanings.ts';
 interface TabLike { key: string; text: string; badge?: { count: number; meaning: Meaning } }
 
 /** The tabs of the main row on an ordinary project; every other tab sits under More. */
-export const MAIN_TAB_KEYS: readonly string[] = ['overview', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'people', 'settings'];
+export const MAIN_TAB_KEYS: readonly string[] = ['overview', 'guide', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'people', 'settings'];
 /** The main row on a parent of sub-projects. */
 export const PARENT_MAIN_TAB_KEYS: readonly string[] = ['overview', 'grid', 'sub-projects', 'shared-items', 'announcements', 'timeline', 'people', 'settings'];
 

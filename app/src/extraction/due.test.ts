@@ -29,6 +29,10 @@ const CASES: Case[] = [
   ['June', MAY, range('2026-06-01', '2026-06-30', true)],
   ['June', M, range('2027-06-01', '2027-06-30', true)],
   ['June 2027', null, range('2027-06-01', '2027-06-30')],
+  // How a reviewer's dates are written for comparing proposals.
+  ['2026-11-13 to 2026-11-20', null, range('2026-11-13', '2026-11-20')],
+  ['2026-11-20 to 2026-11-13', null, needs('wording not understood')],
+  ['2026-11-13 to 2026-11-31', null, needs('wording not understood')],
   ['Mid-July', MAY, range('2026-07-10', '2026-07-20', true)],
   ['early June 2027', null, range('2027-06-01', '2027-06-10')],
   ['late June 2027', null, range('2027-06-21', '2027-06-30')],

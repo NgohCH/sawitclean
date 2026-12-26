@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OVERVIEW_LABELS, waitingCount } from './overviewCounts.ts';
 
-test('an Owner or Sponsor sees waiting proposals as theirs to review', () => {
-  assert.deepEqual(waitingCount(40, true), { label: 'Waiting for your authorisation', meaning: 'review', word: 'Needs review' });
-  assert.deepEqual(waitingCount(0, true), { label: 'Waiting for your authorisation' });
+test('proposals this person may decide are theirs to review, and only those are counted', () => {
+  assert.deepEqual(waitingCount({ waiting: 40, mayDecide: 40 }), { label: 'Waiting for your authorisation', value: '40', meaning: 'review', word: 'Needs review' });
+  assert.deepEqual(waitingCount({ waiting: 40, mayDecide: 25 }), { label: 'Waiting for your authorisation', value: '25', meaning: 'review', word: 'Needs review' });
 });
 
-test('anyone else sees them as plain text, waiting for someone else (U15)', () => {
-  assert.deepEqual(waitingCount(40, false), { label: 'Proposals waiting for the Owner or Sponsor' });
+test('with none to decide, all that wait are plain text, waiting for someone else (U15)', () => {
+  assert.deepEqual(waitingCount({ waiting: 40, mayDecide: 0 }), { label: 'Proposals waiting for authorisation', value: '40' });
+  assert.deepEqual(waitingCount({ waiting: 0, mayDecide: 0 }), { label: 'Proposals waiting for authorisation', value: '0' });
 });
 
 test('every Overview count states its scope (U03)', () => {

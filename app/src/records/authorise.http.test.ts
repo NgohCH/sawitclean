@@ -183,8 +183,8 @@ describe('authorising proposals into records', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual([edit.status, edit.body.message], [409, settled]);
   });
 
-  test('only the Owner or a Sponsor, and not while a required role is missing', async () => {
-    assert.equal((await authorise(pm, 'decision')).status, 403);
+  test('not a Member, and not while a required role is missing', async () => {
+    assert.equal((await authorise(await t.signIn('ann@example.org'), 'decision')).status, 403);
     await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE project_id = $1 AND role = 'member'`, [projectId]);
     const r = await authorise(owner, 'decision');
     assert.equal(r.status, 409);

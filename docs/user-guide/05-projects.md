@@ -37,7 +37,7 @@ When you are in no project: "You are not in any project yet. Create one, or acce
 
 **What you change is only yours, and it resets.** Each time you sign in you get a fresh copy. Nobody else sees what you do in it, no email is sent, and it is counted nowhere: not on Home, in Needs you, in search, in Leadership or in your organisation's figures. It resets when you sign out, when your session ends, and when Kainow restarts.
 
-![The sample project during the tour: the Tutorial banner on top and a note pointing at the button to press](images/sample-tour.png)
+![The sample project during the tour: a note pointing at the button to press](images/sample-tour.png)
 
 Every page of it carries a **Tutorial** banner with:
 
@@ -58,7 +58,7 @@ The eight steps are: start with the meeting, see what AI proposed, authorise, fo
 
 ### What does not work in it
 
-AI is not run, and you cannot invite people, upload files, export or duplicate the project. Kainow says "Not available in the sample project" and what it does in a real one. After 200 changes, choose **Start again** to go on.
+AI is not run, and you cannot invite people, upload files, export or duplicate the project. Kainow says "Not available in the sample project" and what it does in a real one. Its charter and scope statement are finished examples: read them on the **Documents** tab. After 200 changes, choose **Start again** to go on.
 
 ### How to remove it
 
@@ -79,6 +79,7 @@ Choose **Remove from my view** and confirm. It goes from everywhere, for you onl
    - **Planned end (optional)**.
    - **Parent of sub-projects**. Tick it only for work that repeats one checklist across many teams, such as programmes or branches. This cannot be changed later. See [Parent projects and sub-projects](20-sub-projects.md).
    - **Contract management** and a **Contract** section (only when your organisation uses the contract register). Choose **Required** if the project delivers a contract, or must be finished before one is signed. A contract handler can pick the contract here. Anyone else enters its number or reference, which becomes a request that a handler confirms. The section stays hidden while it is **Not required**, the default. See [Contracts](26-contracts.md#a-projects-contract).
+   - **PM guide**: a checklist for the Project Manager, **Simplified**, **Complete** or **No guide**. Simplified is chosen for you if you have never been a Project Manager, and No guide otherwise. A parent project has none. You can change it later. See [Documents and the PM guide](27-documents-and-pm-guide.md).
 3. Read the box **Importing tasks** above the button. It says:
    > **Importing tasks.** You can import tasks from a spreadsheet for 24 hours after you create this project. Imported tasks join the project's proposal and are approved together, in one batch, by the Owner or a Sponsor. After 24 hours, tasks are added only by proposing them one at a time.
 4. Choose **Create project**.
@@ -128,7 +129,7 @@ The page is called **Set up your project**. A list of the four steps shows where
 3. **First commitments.** Kainow explains: "These become proposals. Nothing is a task until the Owner or a Sponsor authorises it, and that can happen only once the project is Planned or Active." For each commitment, fill in **What** (required), **Who (optional)**, **By when (optional)** and, if it applies, tick **This is a milestone**, then choose **Add**. Each one is filed as a proposal straight away, the same as **Propose something** on the Proposals tab (see [Proposals and authorising](08-proposals-and-authorising.md)). **Proposals waiting** lists them. For estimates, dependencies and repeating tasks, use the Proposals tab.
 4. **Review.** A summary, each part with a link to change it: **The project** (its name, purpose, departments, type, planned end and contract), **People** (who holds a role, invitations waiting and requests for an Owner or Sponsor), **Proposals waiting**, and **Before this project can be Planned**. That last list says **Done** or **Not yet** for each of: "An Owner or Sponsor holds a role" and "A Member holds a role". An invitation that nobody has accepted yet shows "Not yet" with the note "Invited, not yet accepted". Choose **Finish setup**.
 
-After **Finish setup**, the Overview opens with a line such as "Setup finished. Before the project can be made Planned, it still needs an Owner or Sponsor and a Member to hold a role.", or "Setup finished. Nothing is missing before the project can be made Planned."
+After **Finish setup**, the Overview opens with a line such as "Setup finished. Before the project can be made Planned, it still needs an Owner or Sponsor and a Member to hold a role.", or "Setup finished. Nothing is missing before the project can be made Planned." If you chose a [PM guide](27-documents-and-pm-guide.md#the-pm-guide), the project opens at the guide instead, with the same line on top.
 
 ### Skipping, leaving and coming back
 

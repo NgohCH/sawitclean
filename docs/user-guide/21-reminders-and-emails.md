@@ -41,6 +41,7 @@ These run only for **Active** projects. Times are 09:00 UTC+8 on working days, u
 | **Risk review due**, **missed** | On the review date (the working day before, if it falls on a day off), and the morning after if missed | The risk's responsible person and the Project Manager |
 | **Task needs a new assignee** | When the assignee's role goes On Hold, expires or is revoked, or their invitation is declined or expires | The Project Manager; else the Owner and Sponsors; else the Administrators, with no task details |
 | **Mentioned** | At once, when a message that mentions you is posted, or edited to mention you for the first time | The person mentioned |
+| **Documents to finish** | Once a week for each project, on the first working day at 09:00, while the PM guide is on and a document is due. Also emailed while the project is Draft or Planned. See [Documents and the PM guide](27-documents-and-pm-guide.md) | The Project Manager |
 
 Who receives an overdue escalation:
 
@@ -64,7 +65,7 @@ Completed and cancelled tasks, tasks waiting for a deadline review, and shared c
 
 *Project Manager, Owner or Sponsor; while the project is Active.*
 
-On the project's **Overview**, under **Action-item email**, choose **Send action-item email**. Kainow shows:
+On the project's **Settings** tab, under **Action-item email**, choose **Send action-item email**. Kainow shows:
 
 - the **Subject**;
 - **Goes to**: how many people;

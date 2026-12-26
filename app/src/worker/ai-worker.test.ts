@@ -4,6 +4,7 @@ import type { PgBoss } from 'pg-boss';
 import { AnalysisRunner } from '../analysis/analysis-runner';
 import { insertRun } from '../analysis/runs';
 import type { AnalysisJob } from '../analysis/queue';
+import { ComparisonRunner } from '../extraction/comparison-runner';
 import { ExtractionRunner } from '../extraction/runner';
 import type { ModelClient, ModelResult } from '../extraction/model';
 import { SpendService } from '../spend/spend.service';
@@ -59,12 +60,14 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
 
     const model: ModelClient = {
       async extract(): Promise<ModelResult> {
-        return { meetingDate: null, items: [{ kind: 'decision', text: 'Ship', owner: null, due: null, due_event: null, alternatives: [], source_quote: 'ship on Friday' }], usage: { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 200 } };
+        return decisions(20);
       },
     };
     await aiReady(t.pool, project);
     const extraction = new ExtractionRunner({ pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps(model), clock: t.clock.now });
-    await registerAiWorker(boss, { extraction, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }) }, t.pool);
+    const compared: string[] = [];
+    const comparison = { process: async (id: string) => (compared.push(id), 'succeeded') } as unknown as ComparisonRunner;
+    await registerAiWorker(boss, { extraction, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }), comparison }, t.pool);
 
     const runId = await insertRun(t.pool, { threadId: thread, kind: 'proposals', trigger: 'button', requestedBy: ada, coversFromNo: 1, coversThroughNo: null, at: t.clock.now() });
     await boss.send(QUEUES.ai, { analysisRunId: runId } satisfies AnalysisJob);
@@ -75,7 +78,10 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     }
     assert.equal(status, 'succeeded');
     const items = (await t.pool.query(`SELECT count(*)::int AS n FROM extraction_items i JOIN analysis_runs a ON a.extraction_run_id = i.run_id WHERE a.id = $1`, [runId])).rows[0].n;
-    assert.equal(items, 1);
+    assert.equal(items, 20);
+    // Its proposals are then compared, as a job of its own.
+    await until('the comparison to be handled', async () => compared.length > 0);
+    assert.deepEqual((await t.pool.query(`SELECT c.id FROM proposal_comparisons c JOIN analysis_runs a ON a.extraction_run_id = c.run_id WHERE a.id = $1`, [runId])).rows, [{ id: compared[0] }]);
   });
 
   test('a job with assistRequestId goes to the assist runner and answers the question', async () => {
@@ -156,6 +162,118 @@ describe('ai worker dispatch', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual(order, ['part', 'other', 'part', 'part']);
     await until('the last job to complete', async () => (await jobsOf(long)).every((j) => j.state === 'completed'));
     assert.deepEqual((await jobsOf(long)).map((j) => [j.data, j.priority]), Array(3).fill([{ runId: long }, 10]));
+  });
+
+  const decisions = (n: number) => ({
+    ...extracted,
+    items: Array.from({ length: n }, (_, i) => ({ kind: 'decision' as const, text: `Point ${i + 1}`, owner: null, due: null, due_event: null, alternatives: [], source_quote: 'ship on Friday' })),
+  });
+  const comparisonOf = async (runId: string) => (await t.pool.query(`SELECT * FROM proposal_comparisons WHERE run_id = $1`, [runId])).rows[0];
+
+  test('a reading with 20 proposals sends a comparison as a job of its own, which waits, resumes and succeeds', async () => {
+    const runId = await queuedExtraction();
+    let calls = 0;
+    const model = { extract: async () => decisions(20), callJson: async () => (calls++, { content: '{"groups":[]}', usage: extracted.usage }) };
+    const deps = { pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps(model), clock: t.clock.now, slotWait: { maxWaitMs: 0 } };
+    const extraction = new ExtractionRunner(deps);
+    const comparison = new ComparisonRunner(deps);
+    // The only place is taken once the reading has ended, so the comparison has to wait for one.
+    const readThenFull = {
+      process: async (...a: Parameters<ExtractionRunner['process']>) => {
+        const outcome = await extraction.process(...a);
+        await t.pool.query(`UPDATE ai_call_slots SET holder = 'someone-else:1', leased_until = now() + interval '1 hour'`);
+        return outcome;
+      },
+    } as ExtractionRunner;
+    await registerAiWorker(boss, { extraction: readThenFull, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }), comparison }, t.pool);
+    await boss.send(QUEUES.ai, { runId } satisfies ExtractionJob, { ...JOB_OPTIONS, singletonKey: runId, priority: 10 });
+    await until('the comparison to be sent again', async () => {
+      const id = (await comparisonOf(runId))?.id;
+      return id !== undefined && (await jobsOf(id)).length === 2;
+    });
+    const { id } = await comparisonOf(runId);
+    const [first, again] = await jobsOf(id);
+    assert.deepEqual([first.data, first.priority], [{ comparisonId: id }, 10]);
+    assert.deepEqual([again.data, again.priority], [{ comparisonId: id, resume: 1 }, 10]);
+    assert.equal((await t.pool.query(`SELECT status FROM extraction_runs WHERE id = $1`, [runId])).rows[0].status, 'succeeded');
+    assert.equal(calls, 0);
+    await t.pool.query(`UPDATE ai_call_slots SET holder = NULL, leased_until = NULL`);
+    await t.pool.query(`UPDATE ${SCHEMA}.job SET start_after = now() WHERE id = $1`, [again.id]);
+    await until('the comparison to succeed', async () => (await comparisonOf(runId)).status === 'succeeded');
+    assert.deepEqual([(await comparisonOf(runId)).attempts, calls], [1, 1]);
+  });
+
+  test('a worker that stopped before it sent the comparison: the reading\'s job, delivered again, sends it', async () => {
+    const runId = await queuedExtraction();
+    const deps = { pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps({ extract: async () => decisions(20) }), clock: t.clock.now };
+    const extraction = new ExtractionRunner(deps);
+    assert.equal(await extraction.process(runId, {}), 'succeeded');
+    const seen: Array<{ id: string; job: unknown }> = [];
+    const comparison = { process: async (id: string, job: unknown) => (seen.push({ id, job }), 'succeeded') } as unknown as ComparisonRunner;
+    await registerAiWorker(boss, { extraction, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }), comparison }, t.pool);
+    await boss.send(QUEUES.ai, { runId } satisfies ExtractionJob, { ...JOB_OPTIONS, singletonKey: runId });
+    await until('the comparison to be handled', async () => seen.length > 0);
+    assert.deepEqual(seen, [{ id: (await comparisonOf(runId)).id, job: { resume: undefined, retried: false } }]);
+  });
+
+  test('protective mode: a comparison whose worker stopped is held as a retry, so it is taken over when the mode is off', async () => {
+    const runId = await queuedExtraction();
+    const model = { extract: async () => decisions(20), callJson: async () => ({ content: '{"groups":[]}', usage: extracted.usage }) };
+    const deps = { pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps(model), clock: t.clock.now, slotWait: { maxWaitMs: 0 } };
+    const extraction = new ExtractionRunner(deps);
+    assert.equal(await extraction.process(runId, {}), 'succeeded');
+    const { id } = await comparisonOf(runId);
+    let on = false;
+    let stopped = false;
+    // The first delivery claims the row and its worker stops: the row stays running, and the mode goes on before the retry.
+    const real = new ComparisonRunner(deps);
+    const comparison = {
+      process: async (...a: Parameters<ComparisonRunner['process']>) => {
+        if (stopped) return real.process(...a);
+        stopped = on = true;
+        await t.pool.query(`UPDATE proposal_comparisons SET status = 'running', attempts = 1 WHERE id = $1`, [id]);
+        throw new Error('the worker stopped');
+      },
+    } as ComparisonRunner;
+    await registerAiWorker(boss, { extraction, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }), comparison }, t.pool, AI_CONCURRENCY, { isProtective: async () => on });
+    await boss.send(QUEUES.ai, { comparisonId: id }, { ...JOB_OPTIONS, retryDelay: 0, retryBackoff: false, singletonKey: id });
+    const held = async (n: number) => {
+      await until(`hold ${n}`, async () => (await jobsOf(id)).length === n + 1);
+      return (await jobsOf(id))[n];
+    };
+    const first = await held(1);
+    assert.deepEqual(first.data, { comparisonId: id, retried: true });
+    await t.pool.query(`UPDATE ${SCHEMA}.job SET start_after = now() WHERE id = $1`, [first.id]);
+    const second = await held(2);
+    assert.deepEqual(second.data, { comparisonId: id, retried: true }, 'held a second time');
+
+    // The mode ends, but no AI place is free: the row goes back to queued, so the job sent again is no retry.
+    await t.pool.query(`UPDATE ai_call_slots SET holder = 'someone-else:1', leased_until = now() + interval '1 hour'`);
+    on = false;
+    await t.pool.query(`UPDATE ${SCHEMA}.job SET start_after = now() WHERE id = $1`, [second.id]);
+    const waiting = await held(3);
+    assert.deepEqual(waiting.data, { comparisonId: id, resume: 2 });
+    await t.pool.query(`UPDATE ai_call_slots SET holder = NULL, leased_until = NULL`);
+    await t.pool.query(`UPDATE ${SCHEMA}.job SET start_after = now() WHERE id = $1`, [waiting.id]);
+    await until('the comparison to succeed', async () => (await comparisonOf(runId)).status === 'succeeded');
+    assert.equal((await comparisonOf(runId)).method, 'ai');
+  });
+
+  test('a comparison that keeps stopping unexpectedly ends as failed and leaves the reading as it was', async () => {
+    const runId = await queuedExtraction();
+    const deps = { pool: t.pool, spend: new SpendService(t.pool, t.clock.now), ...aiDeps({ extract: async () => decisions(20) }), clock: t.clock.now };
+    const extraction = new ExtractionRunner(deps);
+    assert.equal(await extraction.process(runId, {}), 'succeeded');
+    const { id } = await comparisonOf(runId);
+    const tries: unknown[] = [];
+    const comparison = { process: async (_: string, job: unknown) => (tries.push(job), assert.fail('the database went away')) } as unknown as ComparisonRunner;
+    await registerAiWorker(boss, { extraction, analysis: new AnalysisRunner({ pool: t.pool, clock: t.clock.now, extraction }), comparison }, t.pool);
+    await boss.send(QUEUES.ai, { comparisonId: id }, { ...JOB_OPTIONS, retryLimit: 1, retryDelay: 0, retryBackoff: false, singletonKey: id });
+    await until('the comparison to fail', async () => (await comparisonOf(runId)).status === 'failed');
+    assert.deepEqual(tries, [{ resume: undefined, retried: false }, { resume: undefined, retried: true }]);
+    assert.equal((await comparisonOf(runId)).failure_code, 'internal_error');
+    const run = (await t.pool.query(`SELECT status, item_count FROM extraction_runs WHERE id = $1`, [runId])).rows[0];
+    assert.deepEqual([run.status, run.item_count], ['succeeded', 20]);
   });
 
   test('wait: the job is sent again with resume and the same singletonKey, completes, and the run stays queued', async () => {

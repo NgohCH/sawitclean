@@ -287,6 +287,76 @@ export async function walkthrough({ base, db, api, must, check, wide, narrow, si
   await open(wide, `#/projects/${walkId}/proposals`);
   await follow(wide, `main td a[href*="/threads/${threadId}"], main table a[href*="/threads/${threadId}"]`);
 
+  // --- D203, D204: repeats on the review screen, as a Project Manager who is not an Owner, and as a Deputy ------------------
+  const repeatsId = await project('Alpha repeats');
+  const colleague = async (email, name) => {
+    const id = randomUUID();
+    await db.query("insert into users (id, email, display_name, role) values ($1, $2, $3, 'member')", [id, email, name]);
+    return id;
+  };
+  const [pmId, deputyId] = [await colleague('repeats.pm.a11y@example.org', 'Rina Repeats'), await colleague('repeats.deputy.a11y@example.org', 'Dev Deputy')];
+  await db.query("update memberships set user_id = $1 where project_id = $2 and role = 'pm'", [pmId, repeatsId]);
+  await member(repeatsId, deputyId, 'deputy_pm', 30);
+  const REPEATED = [
+    ['decision', 'Use the north door for the pilot'],
+    ['question', 'Who keeps the spare keys?'],
+    ['decision', 'The pilot uses the north door'],
+    ['risk', 'The door may arrive late'],
+    ['decision', 'North door for the pilot, from March'],
+    ['risk', 'The door may arrive two months late'],
+  ];
+  const repeatsText = REPEATED.map(([, words], i) => `Point ${i + 1}: ${words}.`).join('\n');
+  const repeatsNote = must('note', await api('POST', `/projects/${repeatsId}/notes`, { title: 'Alpha doors', text: repeatsText }));
+  // The administrator leaves the project, so that its waiting proposals are not in the lists the later walks read.
+  await db.query("update memberships set user_id = $1 where project_id = $2 and role = 'owner'", [await colleague('repeats.owner.a11y@example.org', 'Olive Owner'), repeatsId]);
+  /** A finished run with the AI's two groups: one with a combined wording, one that may not agree. */
+  const groupedRun = async () => {
+    const run = await addRun(repeatsNote.version.id, repeatsText, REPEATED.map(([kind, words], i) => [kind, words, `Point ${i + 1}: ${words}.`]));
+    const comparisonId = randomUUID();
+    await db.query("insert into proposal_comparisons (id, run_id, requested_by, item_ids, status, method, attempts, model_id, created_at, finished_at) values ($1, $2, $3, $4, 'succeeded', 'ai', 1, 'gpt-6.1-sol', now(), now())", [comparisonId, run.runId, pmId, run.ids]);
+    for (const [kind, mayDisagree, combined, places] of [['decision', false, 'Use the north door for the pilot, from March', [0, 2, 4]], ['risk', true, null, [3, 5]]]) {
+      const groupId = randomUUID();
+      await db.query("insert into proposal_groups (id, run_id, comparison_id, kind, may_disagree, combined_text, status) values ($1, $2, $3, $4, $5, $6, 'open')", [groupId, run.runId, comparisonId, kind, mayDisagree, combined]);
+      for (const [position, n] of places.entries()) await db.query('insert into proposal_group_items (group_id, item_id, position) values ($1, $2, $3)', [groupId, run.ids[n], position]);
+    }
+    return `#/runs/${run.runId}`;
+  };
+  const [pmWindow, deputyWindow] = [await signInAs('repeats.pm.a11y@example.org'), await signInAs('repeats.deputy.a11y@example.org')];
+  const theirTheme = (who, theme) =>
+    db.query('insert into user_preferences (user_id, prefs, updated_at) values ($1, $2, now()) on conflict (user_id) do update set prefs = excluded.prefs, updated_at = excluded.updated_at', [who, JSON.stringify({ theme })]);
+  for (const theme of ['light', 'dark']) {
+    for (const who of [pmId, deputyId]) await theirTheme(who, theme);
+    for (const [size, width] of [['narrow', 375], ['wide', 1200]]) {
+      const at = `${size}: ${theme === 'dark' ? 'Dark, ' : ''}`;
+      const hash = await groupedRun();
+      for (const { page } of [pmWindow, deputyWindow]) await page.setViewport({ width, height: 800 });
+      const [pm, deputy] = [pmWindow.page, deputyWindow.page];
+
+      await open(deputy, hash);
+      for (const words of ['2 groups of repeats', 'said 3 times', 'These may not agree. Check before choosing.']) await sees(deputy, words);
+      say(!/Keep this one|Not a repeat/.test(await text(deputy)), 'a Deputy is offered to decide on repeats');
+      await check(`${at}review with repeats, as a Deputy`, deputy);
+
+      await open(pm, hash);
+      say((await pm.evaluate(() => document.documentElement.dataset.theme)) === theme, `the review is not drawn in ${theme}`);
+      for (const words of ['2 groups of repeats', 'AI grouped', 'Combined by AI:', 'Based on passage', 'These may not agree. Check before choosing.']) await sees(pm, words);
+      const chosen = await pm.$$eval('main fieldset.repeats', (sets) => sets.map((f) => [...f.querySelectorAll('input[type=radio]')].findIndex((r) => r.checked)));
+      say(chosen.join() === '0,-1', `the choices made beforehand are ${chosen.join()}: the combined wording, and none where they may not agree`);
+      await check(`${at}review with repeats, as the Project Manager`, pm);
+
+      await press(pm, 'Edit', 'main fieldset.repeats');
+      await fill(pm, 'Wording', 'Use the north door for the pilot, from 1 March', 'main .correction-panel');
+      await sees(pm, 'You are editing the combined wording.');
+      await check(`${at}review with repeats, the combined wording being edited`, pm);
+
+      await press(pm, 'Keep this one, reject the other 2');
+      for (const words of ['which is still to review. The other 2 were rejected as repeats of it.', 'Use the north door for the pilot, from 1 March', 'Also said here:', 'Rejected by the Project Manager: Rina Repeats']) await sees(pm, words);
+      await check(`${at}review with repeats, one kept`, pm);
+    }
+  }
+  await pmWindow.close();
+  await deputyWindow.close();
+
   // --- The first resource catalogue item, its new category in the same form --------------------------------------------------
   const firstItem = async (page) => {
     await press(page, '+ Add item');
@@ -1830,7 +1900,7 @@ export async function contractUploadWalk({ base, db, api, must, check, wide, nar
  */
 export async function sampleWalk({ base, db, api, must, check, wide, narrow }) {
   const { say, open, settle, hashOf, sees, press, both } = helpers({ base, db, check, wide, narrow });
-  const TABS = ['', 'work', 'proposals', 'notes', 'discussion', 'timeline', 'people', 'resources', 'outputs', 'settings', 'history'];
+  const TABS = ['', 'work', 'proposals', 'notes', 'discussion', 'timeline', 'people', 'resources', 'outputs', 'documents', 'documents/charter', 'guide', 'settings', 'history'];
   const STEPS = 8;
   const ROLE = 'select:has(option[value="owner"]):has(option[value="member"])';
   const stepOf = (page) => page.evaluate((n) => Number(new RegExp(`Step (\\d) of ${n}`).exec(document.body.innerText)?.[1] ?? 0), STEPS);
@@ -1853,6 +1923,30 @@ export async function sampleWalk({ base, db, api, must, check, wide, narrow }) {
           await check(`${name}: ${scheme}, sample project as ${role}, ${tab || 'overview'}`, page);
         }
       }
+      // Documents and the PM guide (D198): writing, the preview and the forms, with nothing saved.
+      await open(page, home);
+      await page.select(ROLE, 'pm');
+      await settle(page);
+      await open(page, `${home}/documents/charter?write=1`);
+      await sees(page, 'What each section is for', 'body');
+      await check(`${name}: ${scheme}, writing a document`, page);
+      await press(page, /^Preview$/);
+      await check(`${name}: ${scheme}, a document's preview`, page);
+      await open(page, `${home}/documents`);
+      await press(page, /^Skip/);
+      await check(`${name}: ${scheme}, skipping a document`, page);
+      await open(page, `${home}/guide`);
+      await sees(page, 'Executing:', 'body');
+      await press(page, /^Not needed…/);
+      await check(`${name}: ${scheme}, the PM guide, Not needed`, page);
+      await open(page, `${home}/guide`);
+      await press(page, /^Change$/);
+      await check(`${name}: ${scheme}, the PM guide, its mode`, page);
+      await open(page, '#/document-templates');
+      await sees(page, 'Closing report', 'body');
+      await page.click('[data-opener="charter"]');
+      await settle(page);
+      await check(`${name}: ${scheme}, a document template`, page);
       await open(page, '#/sample?tour=1');
       await sees(page, `Step 1 of ${STEPS}`, 'body');
       // A step can have more than one stop: every stop is audited, up to the one that offers Finish.

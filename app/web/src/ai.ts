@@ -243,6 +243,19 @@ export interface AddForm {
 }
 export const emptyAddForm = (): AddForm => ({ modelRef: '', label: '', apiKey: '', reason: '' });
 
+/** The most characters a connection's label may have; a model's approved name may be longer. */
+export const LABEL_MAX = 100;
+
+/** The label a connection gets when nobody types one: the approved name of its model. */
+const defaultLabel = (models: PickableModel[], modelRef: string): string =>
+  (models.find((m) => m.id === modelRef)?.displayName ?? '').slice(0, LABEL_MAX).trim();
+
+/** The form after choosing a model. The label follows the model's approved name until the person types their own. */
+export function chooseModel(f: AddForm, modelRef: string, models: PickableModel[]): AddForm {
+  const untouched = f.label.trim() === '' || f.label === defaultLabel(models, f.modelRef);
+  return { ...f, modelRef, label: untouched ? defaultLabel(models, modelRef) : f.label };
+}
+
 /** The form as it is once submitted: the key is gone whether or not the server accepted it. */
 export const afterKeySubmit = <T extends { apiKey: string }>(f: T): T => ({ ...f, apiKey: '' });
 

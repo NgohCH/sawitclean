@@ -258,7 +258,7 @@ export function Projects({ isAdmin, outside = false, history, hash = '#/projects
           <strong>{bannerText(goLive.done, goLive.total)}</strong> <a href="#/go-live">Open the go-live checklist</a> · <a href="#/setup-guide">Open the setup guide</a>
         </p>
       )}
-      {creating && <NewProjectForm focusName={parseRoute(hash).query.get('new') === 'plain'} offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
+      {creating && <NewProjectForm focusName={parseRoute(hash).query.get('new') === 'plain'} newToThis={!pmBefore} offerGuide={!(isAdmin && all !== null && all.length === 0)} onCreated={(p) => go(`#/projects/${p.id}`)} />}
       {error && <Notice tone="error">{error}</Notice>}
       {!filter.has && !history && sample}
       <FilterChip chip={projectsChip(filter)} />

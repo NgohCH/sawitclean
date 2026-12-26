@@ -73,11 +73,14 @@ These status meanings distinguish proposals from authorised commitments. Configu
 | --- | --- |
 | Submit a proposal | Members may submit their own proposals; Project Managers, Owners and Sponsors may prepare proposals. AI may generate proposals without authorising them. |
 | Prepare or revise proposals for review | Project Manager, Project Owner or Project Sponsor. |
-| Authorise | Project Owner or Project Sponsor. |
-| Reject | Project Owner or Project Sponsor; reason required. |
+| Authorise | Project Owner or Project Sponsor. For AI proposals also the Project Manager, unless the project's Owner or a Sponsor turns that off (D203). |
+| Reject | Project Owner or Project Sponsor; reason required for a person's proposal and optional for an AI proposal. For AI proposals also the Project Manager, under the same switch (D203). |
+| Keep one of several repeated AI proposals and reject the others | Whoever may review AI proposals. The kept one still waits for review (D204). |
 | Withdraw a pending proposal | Its human proposer or Project Manager; reason required. |
 
 In an eligible small team, a Project Manager holding Owner or Sponsor responsibility may authorise in that capacity.
+
+People's proposals, imported tasks and changes to approved work are never the Project Manager's to authorise in that role alone. What the Project Manager accepted or rejected without an Owner or Sponsor is marked so on the proposal, the record and in the project's History (D203).
 
 These are defaults. The Enterprise Administrator can configure eligible reviewing and approving roles, approval requirements and self-approval restrictions within the mandatory protections.
 
@@ -166,7 +169,7 @@ The accepted product decisions are reconciled in this document and the consolida
 
 ## 13. Review counting and concurrency
 
-One eligible human approval is the default. Self-approval is allowed with valid Owner/Sponsor capacity unless configured more strictly. Multiple approvals count distinct people on the same version, in any order; combined roles do not count twice. A rejection ends that review. Any proposal edit creates a new version and resets the pending count, preserving old approvals. Reject stale concurrent submissions rather than silently overwriting accepted content. Withdrawn versions remain final; resubmission creates a linked new proposal with fresh review.
+One eligible human approval is the default. Self-approval is allowed with valid Owner/Sponsor capacity unless configured more strictly. For an AI proposal the Project Manager's approval counts as one (D203); turning that off starts the approvals again on waiting AI proposals the Project Manager had approved. Multiple approvals count distinct people on the same version, in any order; combined roles do not count twice. A rejection ends that review. Any proposal edit creates a new version and resets the pending count, preserving old approvals. Reject stale concurrent submissions rather than silently overwriting accepted content. Withdrawn versions remain final; resubmission creates a linked new proposal with fresh review.
 
 An Awaiting Membership task can be authorised with one assignee and due date but cannot start/complete until membership is Active. Draft-project tasks remain drafts; Planned tasks can be authorised but cannot start/complete until Active. Missing required accountability blocks new authorisations/substantive amendments until repaired.
 

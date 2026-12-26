@@ -23,6 +23,12 @@ export function formatSpan(earliest: string, latest: string): string {
   return `${a.d}–${b.d} ${b.m} ${b.y}`;
 }
 
+/** The review's meeting date in words; someone who may not enter a missing one is told only that there is none. */
+export const meetingDateLine = (run: Pick<Run, 'meetingDate' | 'meetingDateSource'>): string =>
+  run.meetingDate === null || run.meetingDateSource === 'none'
+    ? 'The notes do not give a meeting date.'
+    : `Meeting date: ${formatDay(run.meetingDate)} (${run.meetingDateSource === 'reviewer' ? 'you entered it' : 'from the notes'})`;
+
 /** The line shown under a proposal about its due, or null when there is nothing to say. */
 export function dueLine(item: Item, run: Run): { tone: 'plain' | 'warn'; text: string } | null {
   const r = item.dueReading;

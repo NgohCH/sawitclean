@@ -278,6 +278,27 @@ const TABLES: TableDef[] = [
     json: ['answer'],
     items: each(VERSION_KINDS, (k) => `r.source_version_id IN (${VERSIONS[k]})`),
   },
+  // Grouped repeats: a comparison's failure text, as on extraction_runs, and the wording the AI combined from the members.
+  {
+    table: 'proposal_comparisons',
+    from: 'proposal_comparisons t JOIN extraction_runs r ON r.id = t.run_id JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id',
+    project: `s.project_id ${P}`,
+    owner: { kind: NOT_TRANSCRIPT('s.kind'), id: 'v.source_id' },
+    text: ['failure_detail'],
+    items: { proposal: `${ID} = ANY(t.item_ids)`, ...each(VERSION_KINDS, (k) => `r.source_version_id IN (${VERSIONS[k]})`) },
+  },
+  {
+    table: 'proposal_groups',
+    from: 'proposal_groups t JOIN extraction_runs r ON r.id = t.run_id JOIN source_versions v ON v.id = r.source_version_id JOIN sources s ON s.id = v.source_id',
+    project: `s.project_id ${P}`,
+    owner: { kind: NOT_TRANSCRIPT('s.kind'), id: 'v.source_id' },
+    text: ['combined_text', 'combined_owner', 'combined_due'],
+    // A member's own report reaches the wording made from it.
+    items: {
+      proposal: `t.id IN (SELECT gi.group_id FROM proposal_group_items gi WHERE gi.item_id ${P})`,
+      ...each(VERSION_KINDS, (k) => `r.source_version_id IN (${VERSIONS[k]})`),
+    },
+  },
   {
     // AI proposals. A proposal's own text belongs to it; from a source (or transcript, minutes, summary) only the
     // quote is taken, so only the quote is derived from those items (spec 7.4). The proposal text, if it repeats
@@ -572,12 +593,13 @@ const TABLES: TableDef[] = [
   },
   {
     // The provider's error text for a failed or uncertain call (ai/guarded-call.ts). request_id is an AI request,
-    // an extraction run (or one part of it) or an analysis run.
+    // an extraction run (or one part of it), a comparison of its proposals or an analysis run.
     table: 'ai_spend_entries',
     project: `${ID} IN (SELECT project_id FROM ai_requests WHERE id = t.request_id
                  UNION ALL SELECT s.project_id FROM extraction_runs er JOIN source_versions v ON v.id = er.source_version_id
                              JOIN sources s ON s.id = v.source_id
                             WHERE er.id = t.request_id OR er.id IN (SELECT ep.run_id FROM extraction_parts ep WHERE ep.id = t.request_id)
+                                               OR er.id IN (SELECT pc.run_id FROM proposal_comparisons pc WHERE pc.id = t.request_id)
                  UNION ALL SELECT th.project_id FROM analysis_runs ar JOIN discussion_threads th ON th.id = ar.thread_id
                             WHERE ar.id = t.request_id)`,
     text: ['note'],
@@ -715,6 +737,23 @@ const TABLES: TableDef[] = [
   // shown on the New project page, so cleaning it here cleans it there too.
   { table: 'lessons', project: `t.project_id ${P}`, text: ['text'] },
   { table: 'lesson_events', project: `t.project_id ${P}`, text: ['reason'] },
+  // Project documents and the PM guide (0073): the text of every version, the starter template a document was started from,
+  // the reasons for skipping, and a reason for marking a guide item Not needed.
+  { table: 'project_documents', project: `t.project_id ${P}`, text: ['skip_reason'], json: ['sections'] },
+  {
+    table: 'project_document_versions',
+    from: 'project_document_versions t JOIN project_documents d ON d.id = t.document_id',
+    project: `d.project_id ${P}`,
+    text: ['body'],
+  },
+  {
+    table: 'project_document_events',
+    from: 'project_document_events t JOIN project_documents d ON d.id = t.document_id',
+    project: `d.project_id ${P}`,
+    text: ['reason'],
+    json: ['detail'],
+  },
+  { table: 'guide_items', project: `t.project_id ${P}`, text: ['reason'], rowKey: ['project_id', 'key'] },
   // Contract register (D167-D169, 0062): a link request's typed reference and reasons, and a project's contract-setting
   // history, belong to a project. The contracts themselves are organisation-level (NO_USER_TEXT, below).
   { table: 'contract_link_requests', project: `t.project_id ${P}`, text: ['reference', 'reason'] },
@@ -1067,6 +1106,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'approval_policy_changes.new_value': SETTING,
   'approval_policy_changes.old_value': SETTING,
   'approval_policy_changes.pending_choice': ENUM,
+  'approvals.approver_role': ENUM,
   'audience_events.from_mode': ENUM,
   'audience_events.to_mode': ENUM,
   'audiences.mode': ENUM,
@@ -1126,6 +1166,17 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'project_role_requests.role': ENUM,
   'lessons.link_kind': ENUM,
   'lesson_events.kind': ENUM,
+  'projects.guide_mode': ENUM,
+  'projects.guide_phase': ENUM,
+  'project_transitions.missing_documents': 'document keys from a fixed list (CHECK), never typed by a person',
+  'project_documents.key': ENUM,
+  'project_document_versions.status': ENUM,
+  'project_document_events.kind': ENUM,
+  'guide_items.key': 'the key of a checklist item from a list in code, never typed by a person',
+  'guide_items.month': 'a month as YYYY-MM, set by Kainow',
+  'guide_items.state': ENUM,
+  'document_templates.key': ENUM,
+  'document_templates.sections': 'starter template headings, hints and examples typed by an Administrator: organisation-level, no project scope (spec 7.4); credential-checked when typed',
   'closure_dispositions.record_kind': ENUM,
   'decisions.status': ENUM,
   'departments.name': 'departments have no project scope (spec 7.4)',
@@ -1148,6 +1199,7 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'extraction_item_edits.kind': ENUM,
   'extraction_items.kind': ENUM,
   'extraction_items.review_status': ENUM,
+  'extraction_items.reviewed_as': ENUM,
   'extraction_parts.model_id': 'the configured model name copied from organisation settings',
   'extraction_parts.status': ENUM,
   'extraction_parts.text_sha256': HASH,
@@ -1155,6 +1207,12 @@ export const NO_USER_TEXT: Readonly<Record<string, string>> = {
   'extraction_runs.model_id': 'the configured model name copied from organisation settings',
   'extraction_runs.status': ENUM,
   'extraction_runs.trigger': ENUM,
+  'proposal_comparisons.failure_code': ENUM,
+  'proposal_comparisons.method': ENUM,
+  'proposal_comparisons.model_id': 'the configured model name copied from organisation settings',
+  'proposal_comparisons.status': ENUM,
+  'proposal_groups.kind': ENUM,
+  'proposal_groups.status': ENUM,
   'feedback_events.action': ENUM,
   'feedback_events.from_status': ENUM,
   'feedback_events.to_status': ENUM,

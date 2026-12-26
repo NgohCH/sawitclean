@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { uuidv7 } from '../common/uuid7';
+import { PROJECT_MATRIX } from '../projects/matrix';
 import { SKIP_NO_DB } from '../testing/db';
 import { type Client, type TestApp, startTestApp } from '../testing/http';
 import { seedProject, seedUser } from '../testing/projects';
@@ -260,6 +261,8 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
   test('not enough approvers', async () => {
     await setCount(3);
     await t.pool.query(`UPDATE memberships SET revoked_at = now() WHERE user_id = $1`, [ids.sponsor2]);
+    // Left on, the Project Manager would be the third for an AI proposal.
+    await t.pool.query(`UPDATE projects SET pm_reviews_ai = false WHERE id = $1`, [projectId]);
     const r = await authorise(owner);
     assert.equal(r.status, 202, JSON.stringify(r.body));
     assert.equal(r.body.request.why, 'Not enough approvers: needs 3, the project has 2.');
@@ -332,7 +335,7 @@ describe('change requests', { skip: SKIP_NO_DB }, () => {
     const aud = await t.signIn('aud@example.org');
     assert.equal((await aud.request('GET', `/projects/${projectId}/changes`)).status, 200);
     const r = await approve(aud, id);
-    assert.deepEqual([r.status, r.body.message], [403, 'Only an Owner or Sponsor of this project can approve.']);
-    assert.equal((await approve(pm, id)).status, 403, 'nor the Project Manager');
+    assert.deepEqual([r.status, r.body.message], [403, PROJECT_MATRIX['ai_proposal.review'].refusal]);
+    assert.equal((await approve(pm, id)).status, 200, 'the Project Manager can, as it is an AI proposal');
   });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type ChangeKind, approvalsLine, isPastDay, kindLabel, sharedItemCurrent, termsRows, todayUtc8, waitingLine } from './changes.ts';
+import { type ChangeKind, aiApproversLine, approvalsLine, isPastDay, kindLabel, sharedItemCurrent, termsRows, todayUtc8, waitingLine, policyFieldLabel, pmReviewOffText, projectChangeText } from './changes.ts';
 
 test('the approvals line counts approvals and names who gave them', () => {
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [{ name: 'Ann' }] }), 'Approvals 1 of 2: Ann');
@@ -11,13 +11,19 @@ test('the approvals line counts approvals and names who gave them', () => {
     'Approvals 2 of 3: Ann, Jane Tan · External Partner · partnerco.example',
   );
   assert.equal(approvalsLine({ requiredApprovals: 2, approvals: [] }), 'Approvals 0 of 2');
+  // An approval given as the Project Manager says so; an Owner's, a Sponsor's and an older one read as before.
+  assert.equal(
+    approvalsLine({ requiredApprovals: 4, approvals: [{ name: 'Mei', role: 'pm' }, { name: 'Ann', role: 'owner' }, { name: 'Bo', role: 'sponsor' }, { name: 'Cy', role: null }] }),
+    'Approvals 4 of 4: Mei (Project Manager), Ann, Bo, Cy',
+  );
 });
 
 test('every kind of change has a plain label', () => {
-  const kinds: ChangeKind[] = ['authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output'];
+  const kinds: ChangeKind[] = ['authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output', 'approve_document'];
   const labels = kinds.map(kindLabel);
-  assert.equal(new Set(labels).size, 9);
+  assert.equal(new Set(labels).size, kinds.length);
   assert.equal(kindLabel('approve_output'), 'Approve an output version');
+  assert.equal(kindLabel('approve_document'), 'Approve a document version');
   assert.ok(labels.every((l) => l.length > 0));
   assert.equal(kindLabel('cancel_task'), 'Cancel a task');
 });
@@ -136,4 +142,31 @@ test('a change to a shared item shows its wording, due date and stage now beside
   // Taken out of its stage, and an item with no stage given one.
   assert.deepEqual(termsRows('amend_shared_item', { stageId: null, reason: 'r' }, sharedItemCurrent(item, stages)).find((r) => r.label === 'Stage'), { label: 'Stage', from: 'Self-study', to: 'No stage' });
   assert.deepEqual(termsRows('amend_shared_item', { stageId: 's2', reason: 'r' }, sharedItemCurrent({ ...item, stage: null }, stages)).find((r) => r.label === 'Stage'), { label: 'Stage', from: 'No stage', to: 'Site visit' });
+});
+
+test('the approval history says On or Off for the Project Manager and AI proposals, and the count as before', () => {
+  assert.equal(
+    projectChangeText({ field: 'pm_reviews_ai', oldValue: 'true', newValue: 'false' }),
+    'changed “The Project Manager may accept and reject AI proposals” from On to Off',
+  );
+  assert.equal(projectChangeText({ field: 'required', oldValue: null, newValue: '2' }), 'changed the count from the organisation count to 2');
+  assert.equal(policyFieldLabel('pm_reviews_ai'), 'The Project Manager may accept and reject AI proposals');
+  assert.equal(policyFieldLabel('required'), 'Approvals needed');
+});
+
+test('unticking the Project Manager switch says what happens to approvals already given', () => {
+  assert.equal(pmReviewOffText(true, false), 'Waiting AI proposals the Project Manager has approved start their approvals again.');
+  assert.equal(pmReviewOffText(true, true), null);
+  assert.equal(pmReviewOffText(false, false), null, 'it was off already');
+  assert.equal(pmReviewOffText(false, true), null);
+});
+
+test('who else can approve a waiting AI proposal: the Project Manager only when the server says one still can', () => {
+  const by = (pmMayApprove: boolean, ...roles: Array<'pm' | 'owner' | 'sponsor' | null>) => ({ pmMayApprove, approvals: roles.map((role) => ({ role })) });
+  assert.equal(aiApproversLine(by(true, 'owner')), 'The Project Manager or another Owner or Sponsor can approve it from this proposal.');
+  // Switched off, or the Project Manager is also a Sponsor and approved as that.
+  assert.equal(aiApproversLine(by(false, 'sponsor')), 'Another Owner or Sponsor can approve it from this proposal.');
+  assert.equal(aiApproversLine(by(false, 'pm')), 'An Owner or Sponsor can approve it from this proposal.');
+  assert.equal(aiApproversLine(by(false, 'pm', 'sponsor')), 'Another Owner or Sponsor can approve it from this proposal.');
+  assert.equal(aiApproversLine(by(false, null)), 'Another Owner or Sponsor can approve it from this proposal.');
 });

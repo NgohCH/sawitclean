@@ -1,6 +1,7 @@
 // Milestones in the web app (D159): the words, the Missed rule and the Work tab's filter. Pure, so each is tested.
 import { dayLabel } from './dashboard.ts';
 import type { EffortSummary } from './estimate.ts';
+import { ACCEPTED_BY_PM } from './records.ts';
 
 /** Always shown with the diamond, so the meaning never rests on the symbol alone. */
 export const MILESTONE_PREFIX = '◆ Milestone';
@@ -55,23 +56,37 @@ export function nextMilestoneLine(summary: MilestoneSummary): string {
 
 export const missedMilestonesLine = (n: number): string => `Missed milestones: ${n}`;
 
-export type TaskFilter = 'all' | 'mine' | 'milestones' | 'missed-milestones';
+export type TaskFilter = 'all' | 'mine' | 'milestones' | 'missed-milestones' | 'accepted-by-pm';
 export const TASK_FILTERS: readonly { value: TaskFilter; label: string }[] = [
   { value: 'all', label: 'All tasks' },
   { value: 'mine', label: 'Mine' },
   { value: 'milestones', label: 'Milestones only' },
   { value: 'missed-milestones', label: 'Missed milestones' },
+  { value: 'accepted-by-pm', label: ACCEPTED_BY_PM },
 ];
 /** The filter named in the page's address (`?filter=missed-milestones`); anything else shows every task. */
 export const readTaskFilter = (v: string | null | undefined): TaskFilter => TASK_FILTERS.find((f) => f.value === v)?.value ?? 'all';
 
 /** `mine` (U13) keeps the tasks assigned to `meId`; without one it keeps none, rather than all. */
-export function filterTasks<T extends { isMilestone?: boolean; status: string; dueOn: string; assignee?: { id: string | null } }>(tasks: readonly T[], filter: TaskFilter, today: string, meId?: string): T[] {
+export function filterTasks<T extends { isMilestone?: boolean; status: string; dueOn: string; assignee?: { id: string | null }; acceptedByPm?: boolean }>(tasks: readonly T[], filter: TaskFilter, today: string, meId?: string): T[] {
   if (filter === 'mine') return tasks.filter((t) => meId !== undefined && t.assignee?.id === meId);
   if (filter === 'milestones') return tasks.filter((t) => t.isMilestone === true);
   if (filter === 'missed-milestones') return tasks.filter((t) => milestoneLabel({ isMilestone: t.isMilestone === true, status: t.status, dueOn: t.dueOn }, today) === 'Missed');
+  if (filter === 'accepted-by-pm') return recordsShown(tasks, filter);
   return [...tasks];
 }
+
+type Marked = { acceptedByPm?: boolean };
+/** Questions, decisions and risks under the Work tab's filter: only "Accepted by the Project Manager" is about them too. */
+export const recordsShown = <T extends Marked>(rows: readonly T[], filter: TaskFilter): T[] =>
+  filter === 'accepted-by-pm' ? rows.filter((r) => r.acceptedByPm === true) : [...rows];
+
+type AllRecords = Record<'tasks' | 'questions' | 'decisions' | 'risks', readonly Marked[]>;
+const anyAcceptedByPm = (r: AllRecords): boolean => [r.tasks, r.questions, r.decisions, r.risks].some((rows) => rows.some((x) => x.acceptedByPm === true));
+/** The filters to choose from: "Accepted by the Project Manager" only while a record has that mark. */
+export const taskFiltersOffered = (r: AllRecords) => TASK_FILTERS.filter((f) => f.value !== 'accepted-by-pm' || anyAcceptedByPm(r));
+/** The filter in force: one that is not offered (named by an address, or its last record gone) shows everything. */
+export const taskFilterInForce = (filter: TaskFilter, r: AllRecords): TaskFilter => (filter === 'accepted-by-pm' && !anyAcceptedByPm(r) ? 'all' : filter);
 
 /** What the Overview says: 'No milestones' only when there is none open at all; the missed line only when some are missed (it links to the Work filter). */
 export function overviewMilestoneLines(summary: MilestoneSummary): { next: string | null; missed: string | null } {

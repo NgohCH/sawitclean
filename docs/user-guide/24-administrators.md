@@ -122,6 +122,7 @@ Choose a box to open its page. Each page starts with **At a glance**, then the s
 | **Sign-in** | Microsoft and Google sign-in, everyday emailed codes, and the External partners state. See [Sign-in and external partners](#sign-in-and-external-partners). |
 | **Report types** | The kinds of report people file outputs under; the name is also the folder name. Seven come ready-made: Status reports, Decisions and actions, Risk summaries, Specifications, Minutes, Exports, Other. |
 | **Stage templates** | The **types of project** people choose when creating one. Seven come ready-made. Editing a template never changes existing projects. At least one must stay active. |
+| **Document templates** | The sections, hints and examples that each [project document](27-documents-and-pm-guide.md) starts from. Nine come ready-made. A change applies to documents started afterwards. |
 
 ### Connections
 

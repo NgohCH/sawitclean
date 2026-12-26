@@ -9,10 +9,12 @@ import {
   type LimitsView,
   BOUNDS,
   KEY_INPUT,
+  LABEL_MAX,
   PROVIDER_NAMES,
   addBody,
   afterKeySubmit,
   boundsText,
+  chooseModel,
   connectionBadge,
   connectionMeaning,
   connectionsPath,
@@ -94,7 +96,7 @@ function AddConnection({ projectId, list, onDone }: { projectId: string; list: C
       {none && <p className="meta">The Administrator has not approved any AI model yet, so there is nothing to connect to.</p>}
       <label>
         Model
-        <select required value={form.modelRef} onChange={set('modelRef')} disabled={none}>
+        <select required value={form.modelRef} onChange={(e) => setForm((f) => chooseModel(f, e.target.value, list.models))} disabled={none}>
           <option value="">Choose an approved model</option>
           {list.models.map((m) => (
             <option key={m.id} value={m.id}>{PROVIDER_NAMES[m.provider]} — {m.displayName} ({m.modelId})</option>
@@ -103,8 +105,8 @@ function AddConnection({ projectId, list, onDone }: { projectId: string; list: C
       </label>
       <label>
         Label
-        <input required maxLength={100} value={form.label} onChange={set('label')} />
-        <span className="hint">A name for this connection, up to 100 characters. Never put a key here.</span>
+        <input required maxLength={LABEL_MAX} value={form.label} onChange={set('label')} />
+        <span className="hint">Starts as the approved name of the model. Change it if you want another name, up to {LABEL_MAX} characters. Never put a key here.</span>
       </label>
       <KeyField label="API key" value={form.apiKey} onChange={(v) => setForm((f) => ({ ...f, apiKey: v }))} />
       <label>
@@ -157,13 +159,67 @@ function ReplaceKey({ projectId, c, onDone, onCancel }: { projectId: string; c: 
   );
 }
 
+function RenameConnection({ projectId, c, onDone, onCancel }: { projectId: string; c: ConnectionView; onDone: (message: string) => void; onCancel: () => void }) {
+  const [form, setForm] = useState({ label: c.label, reason: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const problem = reasonProblem(form.reason);
+    if (problem) return setError(problem);
+    const label = form.label.trim();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.put(`${connectionsPath(projectId)}/${c.id}/label`, { label, reason: form.reason.trim() });
+      onDone(`${c.label} renamed to ${label}.`);
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack replace-key" onSubmit={submit} aria-label={`Rename ${c.label}`}>
+      <label>
+        New label for {c.label}
+        <input required maxLength={LABEL_MAX} value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+        <span className="hint">Up to {LABEL_MAX} characters. Never put a key here.</span>
+      </label>
+      <label>
+        Reason
+        <input required maxLength={1000} value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+      </label>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="actions">
+        <Button type="submit" variant="main" disabled={busy}>Save label</Button>
+        <Button type="button" variant="quiet" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
 function ConnectionsSection({ projectId }: { projectId: string }) {
   const [list, setList] = useState<ConnectionsList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
-  const [replacing, setReplacing] = useState<string | null>(null);
+  /** The one form open under a row, if any. */
+  const [open, setOpen] = useState<{ id: string; form: 'key' | 'label' } | null>(null);
+  const isOpen = (id: string, form: 'key' | 'label') => open?.id === id && open.form === form;
+  const opener = useRef<HTMLButtonElement>(null);
+  const toggle = (id: string, form: 'key' | 'label', button: HTMLButtonElement) => {
+    opener.current = button;
+    setOpen(isOpen(id, form) ? null : { id, form });
+  };
+  /** Closes the open form and puts focus back on the button that opened it, which stays in its row. */
+  const closeForm = () => {
+    setOpen(null);
+    opener.current?.focus();
+  };
   const reasonBox = useRef<HTMLInputElement>(null);
   const reasonId = useId();
 
@@ -199,6 +255,13 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
       await load();
     }
   }
+
+  const formDone = (message: string) => {
+    closeForm();
+    setError(null);
+    setNotice(message);
+    void load();
+  };
 
   if (!list) return error ? <Notice tone="error">{error}</Notice> : <p className="loading" role="status">Loading</p>;
   const ids = list.connections.map((c) => c.id);
@@ -246,7 +309,8 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
                 <>
                   <Button type="button" disabled={busy || i === 0} onClick={() => move(c, 'up')} aria-label={`Move ${c.label} up`}>Move up</Button>
                   <Button type="button" disabled={busy || i === ids.length - 1} onClick={() => move(c, 'down')} aria-label={`Move ${c.label} down`}>Move down</Button>
-                  <Button type="button" disabled={busy} aria-expanded={replacing === c.id} onClick={() => setReplacing(replacing === c.id ? null : c.id)} aria-label={`Replace key of ${c.label}`}>Replace key</Button>
+                  <Button type="button" disabled={busy} aria-expanded={isOpen(c.id, 'key')} onClick={(e) => toggle(c.id, 'key', e.currentTarget)} aria-label={`Replace key of ${c.label}`}>Replace key</Button>
+                  <Button type="button" disabled={busy} aria-expanded={isOpen(c.id, 'label')} onClick={(e) => toggle(c.id, 'label', e.currentTarget)} aria-label={`Rename ${c.label}`}>Rename</Button>
                   <Button type="button" disabled={busy} onClick={() => void change(() => api.post<{ check: CheckResult }>(`${connectionsPath(projectId)}/${c.id}/check`, { reason: r }), (x) => `${c.label}: ${sentence(x.check.message)}`)} aria-label={`Check key of ${c.label}`}>Check key</Button>
                 </>
               )}
@@ -256,18 +320,8 @@ function ConnectionsSection({ projectId }: { projectId: string }) {
                 list.mayDisable && (<Button variant="danger" type="button" disabled={busy} onClick={() => void change(() => api.post(`${connectionsPath(projectId)}/${c.id}/disable`, { reason: r }), () => `${c.label} disabled.`)} aria-label={`Disable ${c.label}`}>Disable</Button>)
               )}
             </div>
-            {list.editable && replacing === c.id && (
-              <ReplaceKey
-                projectId={projectId}
-                c={c}
-                onCancel={() => setReplacing(null)}
-                onDone={(m) => {
-                  setReplacing(null);
-                  setNotice(m);
-                  void load();
-                }}
-              />
-            )}
+            {list.editable && isOpen(c.id, 'key') && <ReplaceKey projectId={projectId} c={c} onCancel={closeForm} onDone={formDone} />}
+            {list.editable && isOpen(c.id, 'label') && <RenameConnection projectId={projectId} c={c} onCancel={closeForm} onDone={formDone} />}
           </div>
         );
       },

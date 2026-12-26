@@ -56,5 +56,6 @@ test('a group counts every notice the server holds, not only the loaded ones (au
 test('an unknown kind is its code in words', () => {
   assert.equal(kindWords('backup_target_exceeded'), 'Backup target exceeded');
   assert.equal(kindWords('risk_review_missed'), 'Risk reviews missed');
+  assert.equal(kindWords('documents_due'), 'Documents to finish');
   assert.equal(kindWords(''), 'Other notices');
 });

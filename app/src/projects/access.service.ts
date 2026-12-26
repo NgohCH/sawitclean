@@ -27,6 +27,8 @@ export interface ProjectContext {
   roles: ProjectRole[];
   isAdmin: boolean;
   rows: MembershipRecord[];
+  /** The Project Manager may accept and reject AI proposals. Absent where a context is built by hand, which means true. */
+  pmReviewsAi?: boolean;
   today: string;
   /** An Active project whose required roles are not all Active today. */
   missingAccountability: boolean;
@@ -91,6 +93,8 @@ export function buildProjectContext(input: {
   user: AuthUser;
   today: string;
   parentId?: string | null;
+  /** The project's `pm_reviews_ai` setting. */
+  pmReviewsAi: boolean;
   /** On a parent: this person's memberships in its sub-projects (any state), each with its sub-project and its status. */
   subProjectRows?: Array<MembershipRow & { projectId: string; projectStatus?: ProjectStatus }>;
 }): ProjectContext {
@@ -104,6 +108,7 @@ export function buildProjectContext(input: {
     roles,
     isAdmin: user.role === 'enterprise_administrator',
     rows,
+    pmReviewsAi: input.pmReviewsAi,
     today,
     missingAccountability: missing,
     missingRoles: missing ? required.missing : [],
@@ -172,7 +177,7 @@ export class ProjectAccess {
     if (!UUID.test(projectId)) return null;
     const p = await db.query(
       `SELECT id, status, to_char(created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", is_parent AS "isParent",
-              parent_id AS "parentId"
+              parent_id AS "parentId", pm_reviews_ai AS "pmReviewsAi"
          FROM projects WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`,
       [projectId],
     );
@@ -202,7 +207,8 @@ export class ProjectAccess {
       project.isParent && effectiveRoles(rows, user.id, today).length === 0
         ? ((await db.query(SUB_PROJECT_ROWS_SQL, [[projectId], user.id])).rows as Array<MembershipRow & { projectId: string; projectStatus: ProjectStatus }>)
         : [];
-    return buildProjectContext({ project, rows, grants, user, today, parentId, subProjectRows });
+    const pmReviewsAi = p.rows[0].pmReviewsAi as boolean;
+    return buildProjectContext({ project, rows, grants, user, today, parentId, pmReviewsAi, subProjectRows });
   }
 
   /** A participant, or an administrator (who may manage appointments and see the details, never content). */

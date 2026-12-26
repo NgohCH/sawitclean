@@ -14,7 +14,7 @@ import { ApiBossModule } from './worker/api-boss';
 import type { FanOutNudge } from './shared-items/fan-out';
 import { FanOutModule } from './shared-items/nudge';
 import { ExtractionModule } from './extraction/extraction.module';
-import type { ExtractionQueue } from './extraction/queue';
+import type { ComparisonQueue, ExtractionQueue } from './extraction/queue';
 import { GoLiveModule } from './golive/golive.module';
 import { HistoryModule } from './history/history.module';
 import { ImportsModule } from './imports/imports.module';
@@ -22,6 +22,7 @@ import { SeriesModule } from './series/series.module';
 import { NotesModule } from './notes/notes.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DigestsModule } from './digests/digests.module';
+import { DocumentsModule } from './documents/documents.module';
 import { DiscussionModule } from './discussion/discussion.module';
 import type { AutomaticAnalysis } from './discussion/automatic-analysis';
 import type { MeetingEndHook } from './discussion/meetings.service';
@@ -63,6 +64,8 @@ export interface AppOptions extends AuthOptions {
   clock?: Clock;
   /** Tests only: replaces the pg-boss queue that carries runs to the worker. */
   extractionQueue?: ExtractionQueue;
+  /** Tests only: replaces the pg-boss queue that carries comparisons of proposals to the worker. */
+  comparisonQueue?: ComparisonQueue;
   /** Tests only: replaces the pg-boss job that wakes the email worker. */
   emailNudge?: EmailNudge;
   /** Tests only: replaces the pg-boss queue that carries analysis runs to the worker. */
@@ -107,11 +110,12 @@ export class AppModule {
         ResourcesModule,
         FinanceModule,
         ProjectsModule,
+        DocumentsModule,
         NotesModule,
         EmailModule.register(options.emailNudge),
         // One nudge serves the whole process: the sample's instance must not put its own in place of the real one.
         ...(options.insideSample ? [] : [FanOutModule.register(options.fanOutNudge)]),
-        ExtractionModule.register(options.extractionQueue),
+        ExtractionModule.register(options.extractionQueue, options.comparisonQueue),
         ChangesModule,
         NotificationsModule,
         DigestsModule,

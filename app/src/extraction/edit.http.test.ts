@@ -169,6 +169,6 @@ describe('editing proposals', { skip: SKIP_NO_DB }, () => {
     await edit('ok', { text: 'Changed' });
     await assert.rejects(pool.query("UPDATE extraction_item_edits SET text = 'x'"), /append-only/);
     await assert.rejects(pool.query('DELETE FROM extraction_item_edits'), /append-only/);
-    await assert.rejects(pool.query('TRUNCATE extraction_item_edits'), /append-only/);
+    await assert.rejects(pool.query('TRUNCATE extraction_item_edits CASCADE'), /append-only/);
   });
 });

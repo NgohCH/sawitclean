@@ -85,8 +85,10 @@ const SHOTS = {
     await open(page, `#/runs/${seed.runId}/${seed.itemIds[0]}`);
     return page;
   },
+  // Taller than the others, so the whole form is in the picture.
   'authorise-form': async () => {
     const page = await pageAs('owner');
+    await page.setViewportSize({ width: 1280, height: 1500 });
     await open(page, `#/runs/${seed.runId}/${seed.itemIds[0]}`);
     await page.getByRole('button', { name: 'Authorise', exact: true }).first().click();
     await page.getByText('Authorise this proposal').first().waitFor();
@@ -143,6 +145,9 @@ const SHOTS = {
   people: simple('pm', project('people'), 'Omar Owner'),
   resources: simple('pm', project('resources'), 'Book trolley'),
   outputs: simple('pm', project('outputs'), 'Library floor plan, draft 2'),
+  documents: simple('pm', project('documents'), 'Closing report'),
+  'document-write': simple('pm', project('documents/charter?write=1'), 'What each section is for'),
+  'pm-guide': simple('pm', project('guide'), 'Executing:'),
   'sample-card': async () => {
     const page = await pageAs('mei', undefined, true);
     await open(page, '#/projects', 'Sample project: Library refurbishment');

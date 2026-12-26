@@ -21,6 +21,9 @@ Below it, under **Settings**, one box per group:
 5. **Outputs**
 6. **Finance**: shown only to the Project Manager, Deputies, the Owner, Sponsors and the Administrator.
 7. **Contract management**: shown only while the organisation's contract register is On.
+8. **PM guide**: shown only to the Project Manager.
+
+The tab also has the box **Approvals** (see [Approvals](#approvals)) and, when it applies to you, **Record deletion**: whether the Project Manager may delete and restore tasks, decisions, questions and risks. Only the Owner or a Sponsor can allow it. See [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
 
 Each box lists its values. Choose a value marked **Edit** to change it where it stands, then **Save**; **Close** leaves it as it was. Values that affect each other, such as **Day counting** and **Working weekdays**, open together. **Holidays** and **Stages** are lists, so they open with **Change…**. When you may only look, the values are plain text and **Details…** shows more. A read-only box says why, for example "The Administrator has not allowed projects to change this setting."
 
@@ -35,6 +38,9 @@ Each box lists its values. Choose a value marked **Edit** to change it where it 
 | **Outputs** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes, for each of three parts; all **on** by default |
 | **Finance** | Project Manager, Owner, Sponsor; and the Administrator | Draft, Planned or Active | Yes; **on** by default |
 | **Contract management** | Project Manager, Deputy | Draft, Planned or Active | Only that the contract register is On; **Not required** by default |
+| **PM guide** | Project Manager | Draft, Planned or Active | No |
+| **Approvals**: how many approvals are needed | Owner, Sponsor | Any time | Yes; **off** by default |
+| **Approvals**: whether the Project Manager may accept and reject AI proposals | Owner, Sponsor | Any time | No; **on** by default |
 
 A Deputy, a Member, and Audit and Oversight holders can read these boxes but change none of them. A Deputy also sees the Finance box, read-only.
 
@@ -107,6 +113,30 @@ Financial tracking, the reporting currency, the warning thresholds and who may r
 
 Whether the project has a **Contract** section: **Not required** (the default) or **Required**. Change it with a **Reason**. While it is Required, the project's Overview shows the contract it delivers, or is a prerequisite for, with its essentials. Setting it back to Not required hides the section and keeps any link. See [Contracts](26-contracts.md#a-projects-contract).
 
+## PM guide
+
+Turns the Project Manager's checklist on or off, or changes it between **Simplified** and **Complete**. Only the Project Manager sees this box. A parent project and its sub-projects have none. See [Documents and the PM guide](27-documents-and-pm-guide.md).
+
+## Approvals
+
+This box has two settings.
+
+**Approvals needed in this project.** By default the organisation's number (1) applies. Where the Administrator lets projects set their own, the Owner or a Sponsor chooses 1, 2 or 3, and whether requests already waiting keep their approvals or start again. See [How many approvals a project needs](08-proposals-and-authorising.md#how-many-approvals-a-project-needs).
+
+**The Project Manager may accept and reject AI proposals.** This is **On** in every project. Only the project's Owner or a Sponsor can change it. An Administrator cannot.
+
+1. Open the box and untick **The Project Manager may accept and reject AI proposals**.
+2. Give a **Reason for the change**.
+3. Choose **Save**.
+
+What happens when you turn it off:
+
+- The Project Manager can still edit AI proposals, but can no longer accept or reject them.
+- Some AI proposals may be waiting for a second approval. If the Project Manager had approved one, its approvals start again from zero. Everyone who approved it must approve it again.
+- What was already accepted stays accepted.
+
+Copies of this project, and new sub-projects, are also Off. **Change history** in the box shows who changed the setting, when and why. See [What the Project Manager accepts](08-proposals-and-authorising.md#what-the-project-manager-accepts).
+
 ## The Administrator's switches
 
 The Administrator decides what projects may set for themselves, on the organisation's settings pages (see [For Enterprise Administrators](24-administrators.md)):
@@ -129,10 +159,8 @@ Stages have no switch: the Project Manager, the Owner or a Sponsor can always ch
 
 ## Settings kept elsewhere
 
-Some project-level settings are not on this tab:
+These project-level settings are not on this tab:
 
-- **Approvals** (on the **Overview** tab): how many approvals each change needs. By default the organisation's count (1) applies. Where the Administrator lets projects set their own, the Owner or a Sponsor chooses 1, 2 or 3, and whether **Requests already waiting** keep their approvals or restart. See [Changing approved work](09-changing-approved-work.md).
-- **Record deletion** (on the **Overview** tab): whether the Project Manager may delete and restore tasks, decisions, questions and risks. Only the Owner or a Sponsor can allow it. See [Reported secrets, held and deleted items](22-held-and-deleted-items.md).
 - **AI** (its own tab): the project's AI connections and spending limits. See [AI help](13-ai-help.md).
 
 ## Rules you will meet
@@ -141,6 +169,8 @@ Some project-level settings are not on this tab:
 > **Who can help:** an Enterprise Administrator, who can always put the project's calendar, reminder and analysis settings back to the organisation's values.
 
 > **Kainow says:** "Only a Project Manager, Owner or Sponsor can change the project’s notification settings."
+
+> **Kainow says:** "Only an Owner or Sponsor can say whether the Project Manager may accept and reject AI proposals."
 
 > **Kainow says:** "That date is already a holiday."
 

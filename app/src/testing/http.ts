@@ -5,6 +5,7 @@ import type { OidcIssuers } from '../auth/oidc/providers';
 import { createApp } from '../bootstrap';
 import type { AutomaticAnalysis } from '../discussion/automatic-analysis';
 import type { AnalysisQueue } from '../analysis/queue';
+import type { ComparisonQueue } from '../extraction/queue';
 import type { AssistQueue } from '../assist/queue';
 import { NO_MEETING_END_HOOK, type MeetingEndHook } from '../discussion/meetings.service';
 import type { StorageConnectorFactory } from '../storage/connector-factory';
@@ -98,7 +99,7 @@ async function send(base: string, method: string, path: string, body: unknown, h
  * (the upgrade test restores a reference database and migrates it first).
  */
 /** Ending a meeting does nothing unless a test gives a hook, or an analysis queue (then the real hook requests the final draft). */
-export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; idleMinutes?: number; existingDatabase?: boolean; /** Builds the sample project's area (D193), about five seconds. */ sample?: boolean } = {}): Promise<TestApp> {
+export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opts: { organisation?: boolean; emailNudge?: { nudge(): Promise<void> }; meetingEndHook?: MeetingEndHook; automaticAnalysis?: AutomaticAnalysis; analysisQueue?: AnalysisQueue; comparisonQueue?: ComparisonQueue; assistQueue?: AssistQueue; protectedKeyFile?: string; storageConnectors?: StorageConnectorFactory; fanOutNudge?: { nudge(): Promise<void> }; oidcIssuers?: OidcIssuers; trustProxy?: number; idleMinutes?: number; existingDatabase?: boolean; /** Builds the sample project's area (D193), about five seconds. */ sample?: boolean } = {}): Promise<TestApp> {
   const sender = new CaptureSender();
   const clock = new FakeClock(startAt);
   const config = loadConfig({ ...testEnv(testDatabaseUrl() as string), ...(opts.protectedKeyFile ? { KAINOW_PROTECTED_KEY_FILE: opts.protectedKeyFile } : {}), ...(opts.trustProxy ? { TRUST_PROXY: String(opts.trustProxy) } : {}) });
@@ -116,7 +117,7 @@ export async function startTestApp(startAt = Date.UTC(2026, 10, 9, 2, 0, 0), opt
   if (opts.sample) await buildSampleArea(pool, config.databaseUrl, config.migrationsDir);
   config.databaseUrl = asAppRole(config.databaseUrl);
   const appPool = new Pool({ connectionString: config.databaseUrl });
-  const app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, extractionQueue: { enqueue: async () => undefined }, emailNudge: opts.emailNudge ?? { nudge: async () => undefined }, meetingEndHook: opts.meetingEndHook ?? (opts.analysisQueue ? undefined : NO_MEETING_END_HOOK), automaticAnalysis: opts.automaticAnalysis, analysisQueue: opts.analysisQueue ?? { enqueue: async () => undefined }, assistQueue: opts.assistQueue ?? { enqueue: async () => undefined }, storageConnectors: opts.storageConnectors, fanOutNudge: opts.fanOutNudge ?? { nudge: async () => undefined }, oidcIssuers: opts.oidcIssuers });
+  const app = await createApp(config, { codeSender: sender, clock: clock.now, logger: false, extractionQueue: { enqueue: async () => undefined }, comparisonQueue: opts.comparisonQueue ?? { enqueue: async () => undefined }, emailNudge: opts.emailNudge ?? { nudge: async () => undefined }, meetingEndHook: opts.meetingEndHook ?? (opts.analysisQueue ? undefined : NO_MEETING_END_HOOK), automaticAnalysis: opts.automaticAnalysis, analysisQueue: opts.analysisQueue ?? { enqueue: async () => undefined }, assistQueue: opts.assistQueue ?? { enqueue: async () => undefined }, storageConnectors: opts.storageConnectors, fanOutNudge: opts.fanOutNudge ?? { nudge: async () => undefined }, oidcIssuers: opts.oidcIssuers });
   await app.listen(0);
   const base = await app.getUrl();
 

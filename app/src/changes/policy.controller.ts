@@ -51,4 +51,13 @@ export class PolicyController {
     await this.policy.setProject(who(req), id, body(b));
     return this.policy.projectView(who(req), id);
   }
+
+  /** { allowed: boolean, reason } */
+  @Post('projects/:id/approval-policy/pm-review')
+  @HttpCode(200)
+  @AnySignedInUser()
+  async setPmReview(@Param('id') id: string, @Body() b: unknown, @Req() req: HttpRequest) {
+    await this.policy.setPmReview(who(req), id, body(b));
+    return this.policy.projectView(who(req), id);
+  }
 }

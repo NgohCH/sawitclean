@@ -32,7 +32,7 @@ export class HistoryController {
     return { lines: await this.history.deletions(who(req), id) };
   }
 
-  /** → { events }: the project's import lines (imports, corrections, withdrawals, the window closing), newest first. */
+  /** → { events }: the project's import lines (imports, corrections, withdrawals, the window closing) and what the Project Manager decided about AI proposals, newest first. */
   @Get('projects/:id/history/events')
   @AnySignedInUser()
   async events(@Param('id') id: string, @Req() req: HttpRequest) {

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { PgBoss } from 'pg-boss';
 import { ApiBoss } from '../worker/api-boss';
 import { QUEUES } from '../worker/queues';
 import { POLICY_BOUNDS } from '../spend/spend.settings';
@@ -46,5 +47,35 @@ export class PgBossExtractionQueue implements ExtractionQueue {
     const boss = await this.boss.get();
     const id = await boss.send(QUEUES.ai, { runId } satisfies ExtractionJob, { ...JOB_OPTIONS, singletonKey: runId, priority: priorityOf(opts) });
     if (!id) throw new Error('The job queue did not accept the job');
+  }
+}
+
+/** One comparison of a run's waiting proposals (comparison-runner.ts). */
+export interface ComparisonJob {
+  comparisonId: string;
+  resume?: number;
+  /** The job was held for protective mode as a retry, so its row may still be running (comparison-runner.ts `process`). */
+  retried?: boolean;
+}
+
+export const COMPARISON_QUEUE = Symbol('COMPARISON_QUEUE');
+
+/** How the API hands a comparison to the worker. Tests replace it. */
+export interface ComparisonQueue {
+  enqueue(comparisonId: string, opts?: EnqueueOptions): Promise<void>;
+}
+
+/** Sends a comparison's job on the `ai` queue: from the API, and from the worker once a reading has ended. */
+export async function sendComparison(boss: Pick<PgBoss, 'send'>, comparisonId: string, priority: number): Promise<void> {
+  const id = await boss.send(QUEUES.ai, { comparisonId } satisfies ComparisonJob, { ...JOB_OPTIONS, singletonKey: comparisonId, priority });
+  if (!id) throw new Error('The job queue did not accept the job');
+}
+
+@Injectable()
+export class PgBossComparisonQueue implements ComparisonQueue {
+  constructor(@Inject(ApiBoss) private readonly boss: ApiBoss) {}
+
+  async enqueue(comparisonId: string, opts?: EnqueueOptions): Promise<void> {
+    await sendComparison(await this.boss.get(), comparisonId, priorityOf(opts));
   }
 }

@@ -1,5 +1,6 @@
 import { handles, loadViewer, visibilityFor } from '../contracts/access';
 import { loadContractSettings } from '../contracts/settings';
+import { documentsStillDue } from '../documents/reminders';
 import { liveRecordSql, unheldRecordSql } from '../history/deleted-sql';
 import { mentionReaderSql } from '../discussion/mentions-sql';
 import { todayUtc8 } from '../projects/membership';
@@ -30,6 +31,8 @@ export type Relevance =
    * still handles the contract's category.
    */
   | { kind: 'contract_link_request'; requestId: string; userId: string }
+  /** Unfinished documents (guided mode): the project is Draft, Planned or Active, the person is its active PM, and something is still due. */
+  | { kind: 'documents_due'; projectId: string; userId: string }
   | { kind: 'none' };
 
 /**
@@ -99,6 +102,8 @@ export async function stillRelevant(db: Db, r: Relevance, now: Date = new Date()
       return contractsStillRelevant(db, r);
     case 'contract_link_request':
       return linkRequestStillRelevant(db, r);
+    case 'documents_due':
+      return documentsStillDue(db, r.projectId, r.userId, todayUtc8(now));
     case 'invitation': {
       const i = (await db.query(`SELECT 1 FROM invitations WHERE id = $1 AND status = 'invited' AND expires_at > $2`, [r.invitationId, now])).rows[0];
       return !!i;

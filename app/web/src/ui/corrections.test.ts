@@ -21,6 +21,11 @@ test('a wording-only change says wording; a person with no project role today is
   assert.equal(correctionLine({ ...c, role: 'Owner', changed: ['due'] }), '24 Nov 2026 10:12 · Daniel Tan (Owner) changed due');
 });
 
+test('a wording combined from a group of repeats says from how many proposals', () => {
+  const c = { at: '2026-11-24T02:12:00.000Z', by: 'Daniel Tan', role: 'Owner', changed: ['text' as const, 'owner' as const], from: { kind: 'decision' }, to: { kind: 'decision' }, reason: null, combinedFrom: 4 };
+  assert.equal(correctionLine(c), '24 Nov 2026 10:12 · Daniel Tan (Owner) changed wording, owner · Combined from 4 proposals');
+});
+
 test("the original names the model, the type, the wording, the owner and the due as worded", () => {
   const o = { kind: 'action', text: 'Send the draft to the board.', owner: null, due: '5 Dec 2026', model: 'gpt-6.1-sol' };
   assert.equal(originalLine(o, '2026-11-21T08:40:00.000Z'), '21 Nov 2026 16:40 · AI (gpt-6.1-sol) proposed: Task, "Send the draft to the board.", owner not stated, due 5 Dec 2026');

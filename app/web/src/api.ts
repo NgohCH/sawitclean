@@ -1,3 +1,4 @@
+import { filenameFromDisposition } from './outputs.ts';
 import { type SampleChange, type SampleRoute, isTrial, samplePath } from './sample.ts';
 
 export class ApiError extends Error {
@@ -267,6 +268,12 @@ export const api = {
     const res = await send('POST', samplePath(sampleRoute, path), form);
     return res.ok ? res.blob() : read<never>(path, res);
   },
+  /** Fetches a file to save: a refusal is thrown in the server's words, never saved as a file. */
+  file: async (path: string, fallbackName: string): Promise<{ blob: Blob; name: string }> => {
+    const res = await send('GET', samplePath(sampleRoute, path));
+    if (!res.ok) return read<never>(path, res);
+    return { blob: await res.blob(), name: filenameFromDisposition(res.headers.get('Content-Disposition'), fallbackName) };
+  },
   /** The address of a server path for an <img> or <link>. */
   url: (path: string): string => BASE + samplePath(sampleRoute, path),
 };
@@ -384,6 +391,10 @@ export interface Item {
   chosenOccurrence: number | null;
   rejectReason: string | null;
   reviewStatus: ReviewStatus;
+  /** 'pm' when the Project Manager accepted or rejected it as that; else null. Who and when are set for every decision. */
+  reviewedAs?: 'pm' | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
   /** The record authorising created, if any. */
   record: { kind: 'task' | 'decision' | 'question' | 'risk'; id: string } | null;
   /** Approved before records existed: it still needs authorising to become a record. */
@@ -402,6 +413,35 @@ export interface Item {
   original?: { kind: Kind; text: string; owner: string | null; due: string | null; model: string | null };
   /** Every reviewer correction, newest first (D130). */
   corrections?: Correction[];
+  /** The correction in force, null for the AI's own wording: sent back when a group is settled, to show what was seen. */
+  editId: string | null;
+  /** On a proposal kept from a group: the passages of those rejected as its repeats. */
+  alsoSaid: Array<{ itemId: string; quote: string | null; start: number | null; end: number | null }>;
+}
+
+/** Proposals that say the same point, still waiting for a reviewer to keep one. */
+export interface Group {
+  id: string;
+  kind: Kind;
+  method: 'ai' | 'wording';
+  /** The mentions differ in a person, date, number or outcome. */
+  mayDisagree: boolean;
+  /** In the order of the list. */
+  memberIds: string[];
+  /** The last member whose passage was found: a combined wording is saved on it unless the reviewer picks another. */
+  anchorId: string | null;
+  combined: { text: string; owner: string | null; due: string | null } | null;
+}
+
+/** How the latest search for repeats stands. */
+export interface Comparison {
+  state: 'none' | 'looking' | 'done';
+  /** Null when nothing was compared. */
+  method: 'ai' | 'wording' | null;
+  /** Why the AI did not compare. */
+  note: string | null;
+  /** Whether the latest search found any repeats, whatever became of its groups since. */
+  found: boolean;
 }
 
 /** One reviewer correction of an AI proposal: who, their project role today, when, the fields changed and why. */
@@ -413,6 +453,8 @@ export interface Correction {
   from: { kind: string };
   to: { kind: string };
   reason: string | null;
+  /** From how many repeated proposals the wording was combined. */
+  combinedFrom?: number | null;
 }
 
 // --- Projects (V1.0 sub-project 1) ---
@@ -540,9 +582,13 @@ export interface Transition {
   reason: string | null;
   outcome: ClosureOutcome | null;
   fastTrack: boolean;
+  /** Made Active without these being approved or skipped (guided mode). */
+  missingDocuments?: NeededDocument[];
   at: string;
   actor: string;
 }
+
+export type NeededDocument = 'charter' | 'scope';
 
 export interface Project {
   /** At least one external partner is Scheduled or Active, or an invitation to one is open (spec 4.6). */
@@ -597,6 +643,10 @@ export interface Project {
   subProjectCount?: number;
   /** On a sub-project: its lead, or the parent's Project Manager standing in (`marked` false). */
   lead?: ({ userId: string; displayName: string; marked: boolean } & PersonMark) | null;
+  /** While this person may make the project Active: which of the two a guided project lacks. */
+  missingDocuments?: NeededDocument[];
+  /** The PM guide, sent only to the Project Manager and Deputies; null while it is off. */
+  guide?: { mode: 'simplified' | 'complete' } | null;
   /** The setup guide's state (D172): whether it was used to create the project, and how it was closed. */
   setup: { guided: boolean; closed: null | 'finished' | 'hidden' };
   /** For an Administrator, Project Manager, Deputy, Owner or Sponsor: the open requests to appoint an Owner or Sponsor. */

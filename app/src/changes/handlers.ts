@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import type { AuthUser } from '../auth/tokens';
 import type { ExtractionService } from '../extraction/extraction.service';
-import { AUTHORISED_MESSAGE } from '../extraction/extraction.service';
+import { AUTHORISED_MESSAGE, MAX_REJECT_REASON, REJECT_REASON_TOO_LONG } from '../extraction/extraction.service';
 import { type ProjectContext } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { liveRecordSql } from '../history/deleted-sql';
@@ -10,10 +10,11 @@ import type { Created, RecordsService } from '../records/records.service';
 import { NO_TASKS_ON_PARENT } from '../records/parent-rule';
 import { ESTIMATE_FOR_ACTIONS, readEffortHours } from '../records/estimate';
 import { DESCRIPTION_FOR_ACTIONS, readTaskDescription } from '../records/task-description';
+import { actingAs, countedApprovals, isAiProposal, mayReviewAi, rejectionEndsProposal } from './approvers';
 import type { ChangeKind } from './rules';
 
 export type TargetKind =
-  | 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure' | 'shared_item' | 'task_series';
+  | 'extraction_item' | 'human_proposal' | 'task' | 'decision' | 'risk' | 'output_version' | 'project_budget' | 'expenditure' | 'shared_item' | 'task_series' | 'document_version';
 
 /** The target of a request as loaded (and locked) by ChangesService: its columns, camel-cased where named, plus projectId. */
 export type Row = Record<string, any>;
@@ -66,6 +67,8 @@ export interface ChangeHandler {
    * submitted it: for what must be recorded whenever this kind of change is asked for.
    */
   afterSubmit?(c: PoolClient, ctx: ProjectContext, target: Row, request: RequestRow, at: Date): Promise<void>;
+  /** Runs in the transaction that rejects the request, already marked rejected with `request.reason`. */
+  afterReject?(c: PoolClient, ctx: ProjectContext, request: RequestRow, user: AuthUser, at: Date): Promise<void>;
   /**
    * `validate` for the moment just before `apply`, in the same transaction (the approval that completes the count):
    * it may leave out the checks `apply` makes anyway with the same words (authorising: building the record twice).
@@ -190,14 +193,20 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
   const imported = (target: Row): boolean => target.targetKind === 'human_proposal' && !!target.importBatchId;
   const origin = (target: Row) => (target.targetKind === 'extraction_item' ? { itemId: target.id as string } : { proposalId: target.id as string });
 
-  const make = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, by: AuthUser, at: Date, requestId: string | null = null) => {
+  const make = async (c: PoolClient, ctx: ProjectContext, target: Row, terms: Record<string, unknown>, by: AuthUser, at: Date, requestId: string | null = null, reviewedAs: 'pm' | null = null) => {
     if (target.targetKind === 'extraction_item') {
-      const approved = await deps.extraction.approveInTx(c, target.runId, target.id, { sourceVersionId: terms.sourceVersionId, occurrence: terms.occurrence }, by.id, at);
+      const approved = await deps.extraction.approveInTx(c, target.runId, target.id, { sourceVersionId: terms.sourceVersionId, occurrence: terms.occurrence }, by.id, at, reviewedAs);
       return deps.records.createFrom(c, ctx, { itemId: target.id }, approved, terms, by, at);
     }
     const made = await deps.records.createFrom(c, ctx, { proposalId: target.id }, { kind: target.kind, text: target.text, owner: target.owner }, terms, by, at, requestId);
     await c.query(`UPDATE human_proposals SET review_status = 'approved', reviewed_by = $2, reviewed_at = $3 WHERE id = $1`, [target.id, by.id, at]);
     return made;
+  };
+
+  /** 'pm' when every approval that counted was given as Project Manager: the mark of an AI proposal they accepted alone. */
+  const acceptedAs = async (c: PoolClient, ctx: ProjectContext, request: RequestRow): Promise<'pm' | null> => {
+    const { rows } = await c.query(`SELECT approver_id AS "approverId", approver_role AS role FROM approvals WHERE request_id = $1 AND version = $2`, [request.id, request.version]);
+    return countedApprovals(ctx, request, rows as Array<{ approverId: string; role: string | null }>).every((a) => a.role === 'pm') ? 'pm' : null;
   };
 
   /** The checks of authorising; `build` also builds the record and undoes it, so its refusal comes before any approval. */
@@ -231,8 +240,8 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
     kind: 'authorise_proposal',
     targetKind: 'extraction_item',
     targetKinds: ['extraction_item', 'human_proposal'],
-    mayPropose(ctx) {
-      const v = decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status });
+    mayPropose(ctx, target) {
+      const v = target.targetKind === 'extraction_item' ? mayReviewAi(ctx) : decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status });
       return v.allowed ? null : v.reason;
     },
     validate(c, ctx, target, terms, user, at) {
@@ -247,8 +256,16 @@ export function authoriseProposalHandler(deps: { records: RecordsService; extrac
       // An imported row is made from its row as it is now, its links resolved to the tasks made from the rows it starts after.
       if (imported(target) && ctx.project.isParent) throw new ConflictException(NO_TASKS_ON_PARENT);
       const chosen = imported(target) ? { ...(await importedTerms(c, target.id)), startsAfter: await importedLinks(c, target.id) } : terms;
-      const made = await make(c, ctx, target, chosen, by, at, request.id);
+      const made = await make(c, ctx, target, chosen, by, at, request.id, target.targetKind === 'extraction_item' ? await acceptedAs(c, ctx, request) : null);
       return { record: made.record, ...(made.deliver ? { deliver: made.deliver } : {}) };
+    },
+    /** The Project Manager's rejection rejects the AI proposal itself, so it is marked as theirs; an Owner's or Sponsor's leaves it waiting. */
+    async afterReject(c, ctx, request, user, at) {
+      if (!rejectionEndsProposal(ctx, request, user.id)) return;
+      const reason = request.reason ?? '';
+      if (reason.length > MAX_REJECT_REASON) throw new BadRequestException(REJECT_REASON_TOO_LONG);
+      const item = (await c.query(`SELECT run_id AS "runId", source_version_id AS "sourceVersionId" FROM extraction_items WHERE id = $1`, [request.targetId])).rows[0];
+      await deps.extraction.rejectInTx(c, item.runId, request.targetId, { sourceVersionId: item.sourceVersionId, reason }, user.id, at, 'pm');
     },
   };
 }

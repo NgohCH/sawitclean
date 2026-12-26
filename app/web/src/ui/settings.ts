@@ -8,7 +8,9 @@ export type SettingKey =
   /** D173: a link only; the server sends no summary for it. */
   | 'setupGuide'
   /** D193, likewise a link only. */
-  | 'sampleProject';
+  | 'sampleProject'
+  /** Guided mode, likewise a link only. */
+  | 'documentTemplates';
 
 export type SettingState = 'ok' | 'attention' | 'failing' | 'off' | 'unknown';
 
@@ -44,6 +46,7 @@ export const SETTINGS_CATALOGUE: SettingEntry[] = [
   { key: 'resources', group: 'Work rules', title: 'Resources and finance', purpose: 'Who maintains the resource catalogue, and the finance defaults.', href: '#/resources-admin' },
   { key: 'reportTypes', group: 'Work rules', title: 'Report types', purpose: 'The kinds of report projects can produce.', href: '#/report-types' },
   { key: 'stageTemplates', group: 'Work rules', title: 'Stage templates', purpose: 'Ready-made stage lists for new projects.', href: '#/stage-templates' },
+  { key: 'documentTemplates', group: 'Work rules', title: 'Document templates', purpose: 'The sections, hints and examples each project document starts from.', href: '#/document-templates' },
   { key: 'ai', group: 'Connections', title: 'AI', purpose: 'Approved models, roles and usage limits.', href: '#/ai' },
   { key: 'emailDelivery', group: 'Connections', title: 'Email delivery', purpose: 'Whether Kainow emails are being delivered.', href: '#/deliveries' },
   { key: 'storage', group: 'Connections', title: 'Storage', purpose: 'Where files and backups are kept.', href: '#/storage' },

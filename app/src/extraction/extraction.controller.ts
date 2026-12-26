@@ -1,13 +1,15 @@
-import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG_POOL } from '../db/database.module';
 import { AnySignedInUser } from '../auth/access';
 import type { HttpRequest } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/tokens';
+import { actingAs, mayReviewAi } from '../changes/approvers';
 import { AudienceService } from '../discussion/audience.service';
 import { ProjectAccess } from '../projects/access.service';
 import { type ProjectAction, decide } from '../projects/matrix';
 import { ExtractionService, proposalRuns } from './extraction.service';
+import { GroupsService } from './groups.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: string): string => (UUID.test(v) ? v : fail());
@@ -25,6 +27,7 @@ export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, s
 export class ExtractionController {
   constructor(
     private readonly extraction: ExtractionService,
+    private readonly groups: GroupsService,
     @Inject(PG_POOL) private readonly pool: Pool,
     private readonly access: ProjectAccess,
     private readonly audiences: AudienceService,
@@ -43,6 +46,14 @@ export class ExtractionController {
       [runId],
     );
     return this.forSource(req, rows[0].sourceId, action);
+  }
+
+  /** For accepting and rejecting: 403 with the reason for anyone who may not review AI proposals here now. */
+  private async forReview(req: HttpRequest, runId: string) {
+    const ctx = await this.forRun(req, runId, 'ai_proposal.review');
+    const may = mayReviewAi(ctx);
+    if (!may.allowed) throw new ForbiddenException(may.reason);
+    return ctx;
   }
 
   /**
@@ -81,7 +92,7 @@ export class ExtractionController {
     const ctx = await this.forRun(req, runId, 'note.view');
     const view = await this.extraction.getRun(runId);
     // What this viewer may do here, so the page offers only those controls and says why not.
-    const review = decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status });
+    const review = mayReviewAi(ctx);
     const edit = decide({ action: 'proposal.edit', roles: ctx.roles, status: ctx.project.status });
     const approve = review.allowed && !ctx.missingAccountability;
     const note = !review.allowed ? review.reason : ctx.missingAccountability ? MISSING_ACCOUNTABILITY : null;
@@ -111,11 +122,44 @@ export class ExtractionController {
   @AnySignedInUser()
   @HttpCode(200)
   async review(@Param('runId') runId: string, @Param('itemId') itemId: string, @Body() body: unknown, @Req() req: HttpRequest) {
-    const ctx = await this.forRun(req, runId, 'proposal.review');
+    const ctx = await this.forReview(req, runId);
     // No new authorisations while a required role is missing (V1.0 role rules); rejection is allowed.
     const b = bodyOf(body);
     if (ctx.missingAccountability && b.decision === 'approved') throw new ConflictException(MISSING_ACCOUNTABILITY);
-    return this.extraction.review(runId, uuid(itemId), { decision: b.decision, sourceVersionId: b.sourceVersionId, occurrence: b.occurrence, reason: b.reason }, who(req).id);
+    // Only a rejection is marked: approving here makes nothing official and ignores the number of approvals needed.
+    const actedAs = b.decision === 'rejected' && actingAs(ctx, who(req).id) === 'pm' ? 'pm' : null;
+    return this.extraction.review(runId, uuid(itemId), { decision: b.decision, sourceVersionId: b.sourceVersionId, occurrence: b.occurrence, reason: b.reason }, who(req).id, actedAs);
+  }
+
+  /** Looks for repeats among the proposals still waiting; the note is not read again. Returns at once (202). */
+  @Post('extractions/:runId/compare')
+  @AnySignedInUser()
+  @HttpCode(202)
+  async compare(@Param('runId') runId: string, @Req() req: HttpRequest) {
+    await this.forRun(req, runId, 'extraction.run');
+    return this.groups.compare(runId, who(req).id);
+  }
+
+  /**
+   * Keep one of a group of repeats and reject the others: { sourceVersionId, members: [{ id, editId }], keep, combined? }. `members`
+   * are those the reviewer saw; `combined` { text, owner?, due?, dueEarliest?, dueLatest?, dueEvent?, ignoreModelEvent? } is saved on `keep`.
+   */
+  @Post('extractions/:runId/groups/:groupId/settle')
+  @AnySignedInUser()
+  @HttpCode(200)
+  async settle(@Param('runId') runId: string, @Param('groupId') groupId: string, @Body() body: unknown, @Req() req: HttpRequest) {
+    const ctx = await this.forReview(req, runId);
+    const actedAs = actingAs(ctx, who(req).id) === 'pm' ? 'pm' : null;
+    return this.groups.settle({ projectId: ctx.project.id, runId, groupId: uuid(groupId) }, bodyOf(body), who(req).id, actedAs);
+  }
+
+  /** Not a repeat: { itemId } takes one proposal out of a group, { all: true } ends the group. */
+  @Post('extractions/:runId/groups/:groupId/separate')
+  @AnySignedInUser()
+  @HttpCode(200)
+  async separate(@Param('runId') runId: string, @Param('groupId') groupId: string, @Body() body: unknown, @Req() req: HttpRequest) {
+    const ctx = await this.forReview(req, runId);
+    return this.groups.separate({ projectId: ctx.project.id, runId, groupId: uuid(groupId) }, bodyOf(body), who(req).id);
   }
 
   /** The meeting date for one note version, when the notes do not give it or give it wrongly: { meetingDate: 'YYYY-MM-DD' }. */

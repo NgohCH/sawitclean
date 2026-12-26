@@ -175,7 +175,7 @@ export function SharedItems({ project }: { project: Project }) {
 
       {runs.some((r) => r.waiting > 0) && (
         <Box title="Proposals from AI">
-          <p className="meta">The AI proposes shared items from the announcements. Each becomes a shared item only once an Owner or Sponsor authorises it.</p>
+          <p className="meta">The AI proposes shared items from the announcements. Each becomes a shared item only once it is authorised.</p>
           <ul className="plain">
             {runs.filter((r) => r.waiting > 0).map((r) => (
               <li key={r.runId}>

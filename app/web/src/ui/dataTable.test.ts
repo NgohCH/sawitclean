@@ -1,27 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
+import { loadUi } from './renderHarness.ts';
 
-// node:test cannot import .tsx, so DataTable.tsx and table.ts are compiled with TypeScript into node_modules/.cache
-// (where react resolves) and imported from there.
-const here = new URL('.', import.meta.url);
-const out = new URL('../../node_modules/.cache/datatable-test/', here);
-mkdirSync(out, { recursive: true });
-const compile = (name: string) => {
-  const src = readFileSync(new URL(name, here), 'utf8');
-  const js = ts
-    .transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } })
-    .outputText.replace(/from '\.\/table\.ts'/g, "from './table.js'");
-  writeFileSync(new URL(name.replace(/\.tsx?$/, '.js'), out), js);
-};
-compile('table.ts');
-compile('DataTable.tsx');
-writeFileSync(new URL('package.json', out), '{"type":"module"}');
-const { DataTable } = (await import(pathToFileURL(fileURLToPath(new URL('DataTable.js', out))).href)) as { DataTable: unknown };
+const { DataTable } = (await loadUi('datatable-test', ['table.ts', 'DataTable.tsx']))['DataTable.tsx'];
 
 type R = { id: string; g: string; n: string };
 const rows: R[] = [{ id: '1', g: 'A', n: 'one' }, { id: '2', g: 'B', n: 'two' }, { id: '3', g: 'A', n: 'three' }];

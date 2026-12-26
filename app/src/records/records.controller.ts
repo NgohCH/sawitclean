@@ -48,7 +48,7 @@ export class RecordsController {
   /**
    * Authorise one proposal into its record. 201 when created; 200 with the existing record when the proposal
    * was already authorised (a repeated click); 202 with the request when more approvers are needed. Body by kind: task { assigneeId | inviteEmail, dueOn, subtasks?, description? },
-   * question { requesterId? }, risk { severity, responsibleId?, reviewOn? }, decision { rationale? }.
+   * question { requesterId? }, risk { severity, responsibleId?, reviewOn? }, decision { rationale? }; all take editId?, the correction the page showed.
    */
   @Post('extractions/:runId/items/:itemId/authorise')
   @AnySignedInUser()

@@ -667,6 +667,29 @@ describe('reporting, holding and possible copies', { skip: SKIP_NO_DB }, () => {
     assert.equal(share.body.message, HELD);
   });
 
+  test('reporting an AI proposal holds it and lists the comparisons that sent its wording, not the one never started', async () => {
+    const source = await note('Meeting', 'We talked.');
+    const version = (await t.pool.query(`SELECT id FROM source_versions WHERE source_id = $1`, [source])).rows[0].id;
+    const [run, item, other] = [uuidv7(), uuidv7(), uuidv7()];
+    await t.pool.query(`INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'succeeded', now())`, [run, version, ids.pm]);
+    for (const [position, [id, text]] of [[item, `The vault code is ${SECRET}`], [other, 'Close the shop']].entries()) {
+      await t.pool.query(
+        `INSERT INTO extraction_items (id, run_id, source_version_id, position, kind, text, quote, quote_start, quote_end, quote_matches, created_at) VALUES ($1, $2, $3, $4, 'decision', $5, 'We talked.', 0, 10, 1, now())`,
+        [id, run, version, position, text],
+      );
+    }
+    const compared = (items: string[], attempts: number, model: string | null, at: string) =>
+      t.pool.query(`INSERT INTO proposal_comparisons (id, run_id, item_ids, status, attempts, model_id, created_at) VALUES ($1, $2, $3, 'succeeded', $4, $5, $6)`, [uuidv7(), run, items, attempts, model, at]);
+    await compared([item, other], 1, 'gpt-6.1-sol', '2026-11-09T01:00:00Z');
+    await compared([item, other], 0, null, '2026-11-09T01:01:00Z');
+    await compared([other], 1, 'gpt-6.1-sol', '2026-11-09T01:02:00Z');
+    const caseId = await reported(pm, 'proposal', item);
+    const { CasesService } = await import('./cases.service');
+    const { aiRequests } = await t.app.get(CasesService).disclosures(caseId);
+    assert.deepEqual(aiRequests.map((r) => [r.at, r.model]), [['2026-11-09T01:00:00.000Z', 'gpt-6.1-sol']]);
+    assert.equal((await t.pool.query(`SELECT held_case_id FROM extraction_items WHERE id = $1`, [item])).rows[0].held_case_id, caseId);
+  });
+
   test('reporting a minutes draft holds the meeting and its minutes source', async () => {
     const meeting = await startThread(pm, { kind: 'meeting', title: 'Weekly check-in' });
     await post(pm, meeting, 'We agreed the plover gate.');

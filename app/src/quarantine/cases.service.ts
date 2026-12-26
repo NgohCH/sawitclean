@@ -215,7 +215,8 @@ const AUTHOR: Record<ItemKind, string> = {
   decision: `SELECT p.proposed_by AS id FROM decisions t JOIN human_proposals p ON p.id = t.origin_proposal_id WHERE t.id = $1`,
   question: `SELECT p.proposed_by AS id FROM questions t JOIN human_proposals p ON p.id = t.origin_proposal_id WHERE t.id = $1`,
   risk: `SELECT p.proposed_by AS id FROM risks t JOIN human_proposals p ON p.id = t.origin_proposal_id WHERE t.id = $1`,
-  proposal: `SELECT NULL::uuid AS id`,
+  // The AI wrote it. The id is named because the database refuses a parameter that the statement does not use.
+  proposal: `SELECT NULL::uuid AS id WHERE $1::uuid IS NOT NULL`,
   human_proposal: `SELECT proposed_by AS id FROM human_proposals WHERE id = $1`,
   answer: `SELECT requested_by AS id FROM ai_requests WHERE id = $1`,
   report_draft: `SELECT created_by AS id FROM report_drafts WHERE id = $1`,
@@ -719,7 +720,7 @@ export class CasesService {
     return managers.length;
   }
 
-  /** AI requests and extraction or analysis runs that sent the item or its passages (started, so possibly sent). */
+  /** AI requests, extraction or analysis runs and comparisons that sent the item or its passages (started, so possibly sent). */
   private async aiDisclosures(db: Db, kind: ItemKind, id: string): Promise<Disclosures['aiRequests']> {
     const parts: string[] = [];
     const material = columnOf('ai_request_material', 'location')?.itemSql?.[kind];
@@ -731,6 +732,8 @@ export class CasesService {
     if (extraction) parts.push(`SELECT r.started_at, r.model_id FROM extraction_runs r WHERE r.started_at IS NOT NULL AND r.id IN (SELECT q.id FROM (${extraction}) q)`);
     const analysis = columnOf('analysis_runs', 'failure_detail')?.itemSql?.[kind];
     if (analysis) parts.push(`SELECT r.started_at, NULL::text FROM analysis_runs r WHERE r.started_at IS NOT NULL AND r.kind = 'minutes' AND r.id IN (SELECT q.id FROM (${analysis}) q)`);
+    // A comparison sends the wording of its proposals. It has no start time; an attempt says that it started.
+    if (kind === 'proposal') parts.push(`SELECT c.created_at, c.model_id FROM proposal_comparisons c WHERE c.attempts > 0 AND $1::uuid = ANY(c.item_ids)`);
     if (parts.length === 0) return [];
     const { rows } = await db.query<{ at: Date; model: string | null }>(`SELECT at, model FROM (${parts.join(' UNION ALL ')}) x ORDER BY at`, [id]);
     return rows.map((r) => ({ at: r.at.toISOString(), provider: PROVIDER, model: r.model ?? 'unknown' }));

@@ -11,7 +11,7 @@ export const URGENT_KINDS: ReadonlySet<string> = new Set(['overdue', 'parent_dea
 
 export interface Decided {
   key: string;
-  kind: RouteKind | 'mentioned';
+  kind: RouteKind | 'mentioned' | 'documents_due';
   projectId: string;
   recordKind: 'task' | 'risk' | 'project' | 'message';
   recordId: string;

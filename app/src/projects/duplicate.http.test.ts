@@ -18,11 +18,11 @@ const NEVER_COPIED: string[] = [
   'audience_members', 'audiences', 'budget_versions', 'change_batches', 'change_request_versions', 'change_requests', 'closure_delegations', 'closure_dispositions', 'lesson_events', 'lessons',
   'decisions', 'digest_runs', 'discussion_events', 'discussion_messages', 'discussion_threads', 'email_attempts', 'email_outbox',
   'email_preferences', 'expenditure_adjustments', 'expenditures', 'extraction_item_edits', 'extraction_items', 'extraction_parts', 'extraction_runs', 'feedback_events',
-  'grant_events', 'import_batches', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_mentions', 'message_versions', 'minutes_drafts',
+  'grant_events', 'guide_items', 'import_batches', 'invitations', 'leadership_grant_projects', 'meeting_attendees', 'membership_findings', 'message_mentions', 'message_versions', 'minutes_drafts',
   'notification_triggers', 'notifications', 'output_categories', 'output_contributors', 'output_events', 'output_version_bytes', 'output_versions',
   'outputs', 'passages', 'project_ai_limit_events', 'project_ai_limits', 'project_analysis_settings', 'project_archive_events',
-  'project_department_changes', 'project_department_transfers', 'project_events', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',
-  'project_stage_changes', 'project_transitions', 'quarantine_cases', 'quarantine_events', 'quarantine_grant_cases', 'quarantine_items',
+  'project_department_changes', 'project_department_transfers', 'project_document_events', 'project_document_versions', 'project_documents', 'project_events', 'project_finance_changes', 'project_finance_settings', 'project_finance_state',
+  'project_stage_changes', 'project_transitions', 'proposal_comparisons', 'proposal_group_items', 'proposal_groups', 'quarantine_cases', 'quarantine_events', 'quarantine_grant_cases', 'quarantine_items',
   'quarantine_originals', 'quarantine_possible_copies', 'question_answers', 'questions', 'record_deletion_delegations', 'report_draft_versions',
   'report_drafts', 'review_flags', 'risks', 'shared_item_fanouts', 'shared_items', 'source_events', 'source_version_meeting_dates', 'source_versions', 'sources', 'stored_file_moves',
   'series_events', 'stored_file_withholds', 'stored_files', 'summaries', 'summary_marks', 'summary_versions', 'task_events', 'task_evidence', 'task_series', 'task_start_links', 'tasks', 'transcript_spans',
@@ -590,6 +590,16 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     assert.equal((await t.pool.query(`SELECT required_approvals AS n FROM projects WHERE id = $1`, [r.body.project.id])).rows[0].n, null);
   });
 
+  test('a duplicate keeps AI proposals from the Project Manager when the original does, whatever the Administrator delegates', async () => {
+    await t.pool.query(`UPDATE projects SET pm_reviews_ai = false WHERE id = $1`, [project]);
+    await t.pool.query(`UPDATE approval_policy SET projects_may_override = false`);
+    const p = await made();
+    assert.equal((await t.pool.query(`SELECT pm_reviews_ai AS on FROM projects WHERE id = $1`, [p.id])).rows[0].on, false);
+    const history = (await t.pool.query(`SELECT field, old_value, new_value, actor_id FROM approval_policy_changes WHERE project_id = $1`, [p.id])).rows;
+    assert.deepEqual(history, [{ field: 'pm_reviews_ai', old_value: 'true', new_value: 'false', actor_id: ids.pm }]);
+    assert.equal((await t.pool.query(`SELECT 1 FROM audit_events WHERE action = 'approval_policy.pm_review_changed' AND subject_id = $1`, [p.id])).rowCount, 1);
+  });
+
   describe('a page opened before something was put under review', () => {
     const CODE = 'Kp9vault-Rotor42';
     const CHANGED = 'Something in the original was put under review or cleaned after you opened this page. Load the project again.';
@@ -745,6 +755,14 @@ describe('duplicating a project (D140)', { skip: SKIP_NO_DB }, () => {
     await t.pool.query(`UPDATE eligible_domains SET removed_at = NULL, removed_by = NULL WHERE domain = 'example.org'`);
     await t.pool.query(`UPDATE memberships SET revoked_at = now(), revoked_by = $2, revoke_reason = 'x' WHERE project_id = $1 AND user_id = $3`, [project, ids.own, ids.pm]);
     await both(c.pm, 404);
+  });
+
+  test("the original's documents stay behind", async () => {
+    await c.pm.request('POST', `/projects/${project}/documents/charter/start`, {});
+    await c.pm.request('POST', `/projects/${project}/documents/scope/skip`, { reason: 'Covered by the contract' });
+    const copy = await made();
+    const { documents } = (await c.pm.request('GET', `/projects/${copy.id}/documents`)).body;
+    assert.deepEqual([...new Set(documents.map((d: any) => d.state))], ['not_started']);
   });
 
   test('an original in any state', async () => {

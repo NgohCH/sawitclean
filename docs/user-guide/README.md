@@ -49,6 +49,7 @@ When Kainow says no, look in [Rules you will meet](rules-you-will-meet.md). For 
 - [People and roles](15-people-and-roles.md)
 - [Resources and budget](16-resources-and-budget.md)
 - [Outputs and exports](17-outputs-and-exports.md)
+- [Documents and the PM guide](27-documents-and-pm-guide.md)
 - [Project settings](18-project-settings.md)
 - [A project's life: Draft to Closed](19-project-lifecycle.md)
 - [Parent projects and sub-projects](20-sub-projects.md)
@@ -91,4 +92,4 @@ The tools that check the pages, retake the screenshots and build the PDF are in 
 | Quick start: Administrator | Setup and onboarding, the go-live checklist, the Settings hub, AI settings, work rules, Administrators, Operations |
 | Rules you will meet | The refusal messages and the "who may do what" tables |
 | Glossary | The words on Kainow's screens |
-| Chapters 02 to 26 | One screen or area each, as named in the contents |
+| Chapters 02 to 27 | One screen or area each, as named in the contents |

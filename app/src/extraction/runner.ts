@@ -19,7 +19,7 @@ import { type Span, loadSpans } from '../analysis/transcript';
 import { type KainowReporter, type OwnedText, messagesOfVersions, reportOwned } from '../quarantine/kainow-report';
 import { HELD_DURING_RUN, sweepMarkSql, sweptSince } from '../quarantine/sweep-lock';
 
-const OPEN_STATES: ProjectStatus[] = ['draft', 'planned', 'active'];
+export const OPEN_STATES: ProjectStatus[] = ['draft', 'planned', 'active'];
 
 /** `next`: one part of a long text is done; the run is queued and the worker sends its job again at once for the next part. */
 export type RunOutcome = 'succeeded' | 'failed' | 'blocked' | 'retry' | 'skipped' | 'next';

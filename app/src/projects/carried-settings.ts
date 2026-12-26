@@ -1,7 +1,8 @@
 /**
  * The settings a new project carries from another one (a duplicate's original, D140, or a sub-project's parent, D144):
- * required approvals, holidays, notification and output settings. One rule for both: a setting is carried only where a
- * project could set it now, and never the output destination (it names a connection and a folder).
+ * required approvals, whether the Project Manager may accept AI proposals, holidays, notification and output settings. One
+ * rule for both: a setting is carried only where a project could set it now (the Project Manager one is never the
+ * Administrator's to delegate, so it is always carried), and never the output destination (it names a connection and a folder).
  */
 import type { Pool, PoolClient } from 'pg';
 import { writeAudit } from '../audit/audit';
@@ -31,6 +32,7 @@ export type CarriedSetting = 'requiredApprovals' | 'holidays' | 'calendar' | 'ti
 
 export interface CarriedSettings {
   requiredApprovals: number | null;
+  pmReviewsAi: boolean;
   holidays: Array<{ id: string; date: string; name: string }>;
   notifications: ProjectRow;
   outputs: OutputChoices;
@@ -55,7 +57,9 @@ export async function loadDelegations(db: Db): Promise<Delegations> {
 /** The source project's settings as a new project may carry them now; elsewhere the new project starts as any other does. */
 export async function loadCarriedSettings(db: Db, projectId: string): Promise<CarriedSettings> {
   const may = await loadDelegations(db);
-  let requiredApprovals = (await db.query(`SELECT required_approvals AS n FROM projects WHERE id = $1`, [projectId])).rows[0].n as number | null;
+  const source = (await db.query(`SELECT required_approvals AS n, pm_reviews_ai AS "pmReviewsAi" FROM projects WHERE id = $1`, [projectId])).rows[0];
+  let requiredApprovals = source.n as number | null;
+  const pmReviewsAi = source.pmReviewsAi as boolean;
   const holidays = (
     await db.query(`SELECT id, to_char(on_date, 'YYYY-MM-DD') AS date, name FROM holidays WHERE project_id = $1 AND removed_at IS NULL ORDER BY on_date, id`, [projectId])
   ).rows;
@@ -82,14 +86,14 @@ export async function loadCarriedSettings(db: Db, projectId: string): Promise<Ca
     dropped.add(group);
     (outputs as unknown as Record<string, unknown>)[k] = DEFAULT_OUTPUTS[k];
   }
-  return { requiredApprovals, holidays, notifications, outputs, notCarried: [...dropped], mayChange: may };
+  return { requiredApprovals, pmReviewsAi, holidays, notifications, outputs, notCarried: [...dropped], mayChange: may };
 }
 
 /** Writes carried settings into the new project, each with its history entry giving `reason`. */
 export async function writeCarriedSettings(
   c: PoolClient,
   projectId: string,
-  s: { requiredApprovals: number | null; holidays: Array<{ date: string; name: string }>; notifications: ProjectRow; outputs: OutputChoices },
+  s: { requiredApprovals: number | null; pmReviewsAi: boolean; holidays: Array<{ date: string; name: string }>; notifications: ProjectRow; outputs: OutputChoices },
   reason: string,
   actorId: string,
   at: Date,
@@ -104,6 +108,15 @@ export async function writeCarriedSettings(
       at, action: 'approval_policy.project_changed', actorUserId: actorId, subjectType: 'project', subjectId: projectId,
       detail: { from: null, to: s.requiredApprovals, pending: 'keep' },
     });
+  }
+  // On is what every new project starts with.
+  if (!s.pmReviewsAi) {
+    await c.query(`UPDATE projects SET pm_reviews_ai = false WHERE id = $1`, [projectId]);
+    await c.query(
+      `INSERT INTO approval_policy_changes (id, project_id, field, old_value, new_value, reason, pending_choice, actor_id, at) VALUES ($1, $2, 'pm_reviews_ai', 'true', 'false', $3, NULL, $4, $5)`,
+      [uuidv7(at.getTime()), projectId, reason, actorId, at],
+    );
+    await writeAudit(c, { at, action: 'approval_policy.pm_review_changed', actorUserId: actorId, subjectType: 'project', subjectId: projectId, detail: { from: true, to: false } });
   }
   for (const h of s.holidays) await insertHoliday(c, projectId, h.date, h.name, reason, actorId, at);
   await saveProjectRow(c, projectId, EMPTY_PROJECT, s.notifications, reason, actorId, at);

@@ -19,6 +19,7 @@ export type ChangeKind =
   | 'reconcile_completion'
   | 'risk_handover'
   | 'approve_output'
+  | 'approve_document'
   | 'set_budget'
   | 'finance_adjustment'
   | 'amend_shared_item'
@@ -28,6 +29,7 @@ export type ChangeKind =
   | 'amend_series'
   | 'stop_series';
 
+type ApproverRole = 'pm' | 'owner' | 'sponsor' | null;
 export interface RequestView {
   id: string;
   kind: ChangeKind;
@@ -35,7 +37,8 @@ export interface RequestView {
   version: number;
   status: 'pending' | 'authorised' | 'rejected' | 'withdrawn' | string;
   requiredApprovals: number;
-  approvals: Array<{ name: string; at: string } & PersonMark>;
+  /** Who approved, and the role each acted in (null for an older approval). */
+  approvals: Array<{ name: string; role?: ApproverRole; at: string } & PersonMark>;
   terms: Record<string, unknown>;
   currentTerms?: Record<string, unknown>;
   reason: string | null;
@@ -47,8 +50,14 @@ export interface RequestView {
   offer?: { fromProject: { id: string; name: string }; risk: { id: string; description: string; severity: string } };
   /** An output approval: which output and version (when the viewer may read it), and what approving it does not approve. */
   output?: { id: string; title: string; versionNo: number };
+  /** A project document's approval: which document and version. */
+  document?: { key: string; title: string; versionNo: number };
   notice?: string;
   mayApprove: boolean;
+  /** Someone acting as Project Manager can still approve it (an AI proposal only). */
+  pmMayApprove?: boolean;
+  /** Rejecting it, this viewer would reject the proposal itself, not only this request. */
+  rejectionEndsProposal?: boolean;
   mayRevise: boolean;
   mayWithdraw: boolean;
   why: string | null;
@@ -71,6 +80,7 @@ const LABELS: Record<ChangeKind, string> = {
   reconcile_completion: 'Confirm work finished during a pause',
   risk_handover: 'Take over a risk',
   approve_output: 'Approve an output version',
+  approve_document: 'Approve a document version',
   set_budget: 'Set the budget',
   finance_adjustment: 'Adjust a spending entry',
   amend_shared_item: 'Change a shared item',
@@ -83,10 +93,10 @@ const LABELS: Record<ChangeKind, string> = {
 
 export const kindLabel = (kind: ChangeKind): string => LABELS[kind] ?? kind;
 
-/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"); an outside approver reads "Jane Tan · External Partner · domain". */
-export function approvalsLine(view: { requiredApprovals: number; approvals: Array<{ name: string } & PersonMark> }): string {
+/** "Approvals 1 of 2: Ann" (no names yet: "Approvals 0 of 2"); an outside approver reads "Jane Tan · External Partner · domain", and one given as the Project Manager "Mei (Project Manager)". */
+export function approvalsLine(view: { requiredApprovals: number; approvals: Array<{ name: string; role?: ApproverRole } & PersonMark> }): string {
   const have = view.approvals.length;
-  const names = view.approvals.map((a) => personLabel({ displayName: a.name, outside: a.outside, outsideDomain: a.outsideDomain })).join(', ');
+  const names = view.approvals.map((a) => `${personLabel({ displayName: a.name, outside: a.outside, outsideDomain: a.outsideDomain })}${a.role === 'pm' ? ' (Project Manager)' : ''}`).join(', ');
   return `Approvals ${have} of ${view.requiredApprovals}${names ? `: ${names}` : ''}`;
 }
 
@@ -288,6 +298,12 @@ export function waitingLine(view: { requiredApprovals: number; approvals: unknow
   return `Waiting for ${n} more ${n === 1 ? 'approval' : 'approvals'}`;
 }
 
+/** Who else can approve a waiting AI proposal: the Project Manager too when the server says one still can (`pmMayApprove`). */
+export function aiApproversLine(view: { pmMayApprove?: boolean; approvals: Array<{ role?: ApproverRole }> }): string {
+  const others = `${view.approvals.some((a) => a.role !== 'pm') ? 'another' : 'an'} Owner or Sponsor can approve it from this proposal.`;
+  return view.pmMayApprove ? `The Project Manager or ${others}` : others[0].toUpperCase() + others.slice(1);
+}
+
 /** The day in Malaysia (UTC+8) as YYYY-MM-DD. */
 export const todayUtc8 = (now: number = Date.now()): string => new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
 
@@ -312,4 +328,28 @@ export function waitingRequestsText(n: number | null): string {
   if (n === null) return 'The number of waiting requests could not be loaded; Keep is the safe choice.';
   if (n === 0) return 'No requests are waiting, so this changes nothing already in progress.';
   return `${n} ${n === 1 ? 'request is' : 'requests are'} waiting and will be affected.`;
+}
+
+/** The project setting behind `pm_reviews_ai`, in its own words. */
+export const PM_REVIEWS_AI = 'The Project Manager may accept and reject AI proposals';
+
+const POLICY_FIELD: Record<string, string> = {
+  required: 'Approvals needed',
+  projects_may_override: 'Projects may set their own count',
+  projectsMayOverride: 'Projects may set their own count',
+  pm_reviews_ai: PM_REVIEWS_AI,
+};
+export const policyFieldLabel = (field: string): string => POLICY_FIELD[field] ?? field;
+
+/** Said when unticking that switch, before saving: what happens to the approvals already given. Null when it is not being turned off. */
+export const pmReviewOffText = (inForce: boolean, chosen: boolean): string | null =>
+  inForce && !chosen ? 'Waiting AI proposals the Project Manager has approved start their approvals again.' : null;
+
+/** One change in a project's approval history, after the name of who made it. */
+export function projectChangeText(h: { field: string; oldValue: string | null; newValue: string | null }): string {
+  if (h.field === 'pm_reviews_ai') {
+    const on = (v: string | null) => (v === 'true' ? 'On' : 'Off');
+    return `changed “${policyFieldLabel(h.field)}” from ${on(h.oldValue)} to ${on(h.newValue)}`;
+  }
+  return `changed the count from ${h.oldValue ?? 'the organisation count'} to ${h.newValue ?? 'the organisation count'}`;
 }

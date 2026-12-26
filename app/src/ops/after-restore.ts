@@ -16,6 +16,7 @@
  *   ai_requests            (AI assist: answers, report drafts, summaries) queued, running -> failed restored_from_backup
  *   analysis_runs          queued, running -> failed restored_from_backup
  *   extraction_runs        queued, running -> failed restored_from_backup
+ *   proposal_comparisons   queued, running -> failed restored_from_backup
  *   ai_spend_entries       reserved -> uncertain (kept in full, never released: D43)
  *   ai_call_slots          leases cleared (they belonged to the old installation's workers)
  *   backup_runs            the run that made this set -> succeeded from its backup.json; any other running -> failed interrupted
@@ -75,7 +76,7 @@ export interface AfterRestoreResult {
   work: Record<string, number>;
 }
 
-const WORK_TABLES = ['ai_requests', 'analysis_runs', 'extraction_runs'] as const;
+const WORK_TABLES = ['ai_requests', 'analysis_runs', 'extraction_runs', 'proposal_comparisons'] as const;
 
 export async function afterRestore(c: PoolClient, input: AfterRestoreInput): Promise<AfterRestoreResult> {
   const { now } = input;

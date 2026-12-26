@@ -26,6 +26,7 @@ test('the matrix holds exactly the agreed rows', () => {
     'proposal.edit': ['pm,owner,sponsor', 'draft,planned,active'],
     'meeting_date.set': ['pm,owner,sponsor', 'draft,planned,active'],
     'proposal.review': ['owner,sponsor', 'planned,active'],
+    'ai_proposal.review': ['pm,owner,sponsor', 'planned,active'],
     'project.archive': ['pm,owner,sponsor', 'closed'],
     'proposal.submit': ['participant', 'draft,planned,active'],
     'audience.change': ['pm,owner,sponsor', 'draft,planned,active'],
@@ -65,6 +66,9 @@ test('the matrix holds exactly the agreed rows', () => {
     'output.delete': ['pm,deputy_pm', 'draft,planned,active'],
     'output.restore': ['pm,deputy_pm', 'draft,planned,active,deferred,closed'],
     'evidence.add': ['pm,deputy_pm,owner,sponsor,member', 'active'],
+    'document.write': ['pm,deputy_pm', 'draft,planned,active'],
+    'document.manage': ['pm', 'draft,planned,active'],
+    'document.approve_request': ['pm,deputy_pm', 'draft,planned,active'],
     'resource.view': ['participant', 'draft,planned,active,deferred,closed'],
     'resource.edit': ['pm,deputy_pm,owner,sponsor', 'draft,planned,active'],
     'finance.record': ['pm,deputy_pm', 'draft,planned,active'],
@@ -73,6 +77,10 @@ test('the matrix holds exactly the agreed rows', () => {
     'contract.settings': ['pm,deputy_pm', 'draft,planned,active'],
   });
   assert.equal(PROJECT_MATRIX['proposal.review'].refusal, 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.');
+  assert.equal(
+    PROJECT_MATRIX['ai_proposal.review'].refusal,
+    'Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active.',
+  );
   assert.equal(PROJECT_MATRIX['task.import'].refusal, 'Only the Project Manager or a Deputy can import tasks, and not while the project is Deferred or Closed.');
 });
 

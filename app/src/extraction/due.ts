@@ -66,6 +66,8 @@ const COUNT = `(\\d{1,3}|${Object.keys(NUMBER_WORDS).join('|')})`;
 const re = (src: string) => new RegExp(`^${src}$`);
 const P = {
   isoDate: re(`(\\d{4})-(\\d{2})-(\\d{2})`),
+  /** How a reviewer's range is written for comparing proposals (comparison-runner.ts). */
+  isoSpan: re(`(\\d{4}-\\d{2}-\\d{2}) to (\\d{4}-\\d{2}-\\d{2})`),
   /** Day first, as dates are written in Malaysia: 14/05/2026 is 14 May. */
   numericDate: re(`(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})`),
   dayMonthYear: re(`(\\d{1,2}) ${MONTH} (\\d{4})`),
@@ -166,6 +168,10 @@ function readPart(s: string, meeting: string | null): Part {
     const [y, mo, d] = P.isoDate.test(s) ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]];
     const v = iso(Number(y), Number(mo), Number(d));
     return isCalendarDate(v) ? { kind: 'date', earliest: v, latest: v, used: false } : unknown();
+  }
+  if ((m = P.isoSpan.exec(s))) {
+    const [, earliest, latest] = m;
+    return isCalendarDate(earliest) && isCalendarDate(latest) && earliest <= latest ? { kind: 'date', earliest, latest, used: false } : unknown();
   }
   if ((m = P.dayMonthYear.exec(s))) {
     const d = day(Number(m[3]), m[2], m[1]);

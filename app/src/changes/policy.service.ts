@@ -15,6 +15,8 @@ export type PendingChoice = 'keep' | 'restart';
 export const NOT_ALLOWED_PROJECT = 'Approval counts are set by the Administrator.';
 export const OWNER_OR_SPONSOR_ONLY = "Only an Owner or Sponsor can set this project's approval count.";
 export const RESTART_REASON = 'Review restarted after the approval count changed';
+export const PM_REVIEW_OWNER_OR_SPONSOR_ONLY = 'Only an Owner or Sponsor can say whether the Project Manager may accept and reject AI proposals.';
+const PM_REVIEW_OFF_REASON = 'Review restarted because the Project Manager may no longer accept AI proposals';
 
 const COUNT_MESSAGE = 'Choose 1, 2 or 3 approvals.';
 const isCount = (v: unknown): v is 1 | 2 | 3 => v === 1 || v === 2 || v === 3;
@@ -95,10 +97,14 @@ export class PolicyService {
     const ctx = await this.access.context(user, projectId);
     const org = await this.organisation();
     const own = (await this.pool.query(`SELECT required_approvals AS own FROM projects WHERE id = $1`, [projectId])).rows[0].own as number | null;
+    const ownerOrSponsor = ctx.roles.some((r) => r === 'owner' || r === 'sponsor');
     return {
       effective: effectiveCount(org, { requiredApprovals: own }),
       own,
-      mayEdit: org.projectsMayOverride && ctx.roles.some((r) => r === 'owner' || r === 'sponsor'),
+      mayEdit: org.projectsMayOverride && ownerOrSponsor,
+      pmReviewsAi: ctx.pmReviewsAi !== false,
+      // Not the Administrator's to delegate, unlike the count.
+      mayEditPmReview: ownerOrSponsor,
       history: await this.history(projectId),
     };
   }
@@ -193,12 +199,44 @@ export class PolicyService {
     });
   }
 
+  /** { allowed: boolean, reason } by a project's Owner or Sponsor: may the Project Manager accept and reject AI proposals. */
+  async setPmReview(user: AuthUser, projectId: string, body: Record<string, unknown>): Promise<void> {
+    const at = this.now();
+    await this.tx(async (c) => {
+      const ctx = await this.access.context(user, projectId, c, true);
+      if (!ctx.roles.some((r) => r === 'owner' || r === 'sponsor')) throw new ForbiddenException(PM_REVIEW_OWNER_OR_SPONSOR_ONLY);
+      const allowed = body.allowed;
+      if (typeof allowed !== 'boolean') throw new BadRequestException('Say whether the Project Manager may accept and reject AI proposals.');
+      const reason = PolicyService.reason(body.reason);
+      const old = ctx.pmReviewsAi !== false;
+      if (old === allowed) return;
+      await c.query(`UPDATE projects SET pm_reviews_ai = $2 WHERE id = $1`, [projectId, allowed]);
+      await c.query(
+        `INSERT INTO approval_policy_changes (id, project_id, field, old_value, new_value, reason, pending_choice, actor_id, at)
+         VALUES ($1, $2, 'pm_reviews_ai', $3, $4, $5, NULL, $6, $7)`,
+        [uuidv7(at.getTime()), projectId, String(old), String(allowed), reason, user.id, at],
+      );
+      await writeAudit(c, { at, action: 'approval_policy.pm_review_changed', actorUserId: user.id, subjectType: 'project', subjectId: projectId, detail: { from: old, to: allowed } });
+      if (allowed) return;
+      // A request holding the Project Manager's approval starts again: that approval stops counting now, and would
+      // otherwise stand in their way (already approved) if the switch went back on. Locked, so each count is the one in force.
+      const { rows } = await c.query(
+        `SELECT r.id, r.required_approvals AS required FROM change_requests r
+          WHERE r.project_id = $1 AND r.status = 'pending' AND r.kind = 'authorise_proposal' AND r.target_kind = 'extraction_item'
+            AND EXISTS (SELECT 1 FROM approvals a WHERE a.request_id = r.id AND a.version = r.version AND a.approver_role = 'pm')
+          ORDER BY r.id FOR UPDATE OF r`,
+        [projectId],
+      );
+      for (const r of rows) await this.restart(c, r.id, projectId, r.required, user.id, at, PM_REVIEW_OFF_REASON);
+    });
+  }
+
   /**
    * A new version with the same terms and the new count; approvals given on earlier versions no longer count.
    * Locks the request and does nothing (returns false) unless it is still pending, so a request decided in the
    * meantime is never rewritten.
    */
-  async restart(c: PoolClient, requestId: string, projectId: string, required: number, actorId: string, at: Date): Promise<boolean> {
+  async restart(c: PoolClient, requestId: string, projectId: string, required: number, actorId: string, at: Date, reason: string = RESTART_REASON): Promise<boolean> {
     const locked = await c.query(`SELECT version FROM change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [requestId]);
     if (!locked.rows[0]) return false;
     const cur = locked.rows[0].version as number;
@@ -206,7 +244,7 @@ export class PolicyService {
     const copied = await c.query(
       `INSERT INTO change_request_versions (request_id, version, terms, reason, author_id, at)
        SELECT request_id, $3, terms, $4, $5, $6 FROM change_request_versions WHERE request_id = $1 AND version = $2`,
-      [requestId, cur, next, RESTART_REASON, actorId, at],
+      [requestId, cur, next, reason, actorId, at],
     );
     if (copied.rowCount !== 1) throw new Error(`Request ${requestId} has no version ${cur} to restart from`);
     await c.query(`UPDATE change_requests SET version = $2, required_approvals = $3 WHERE id = $1`, [requestId, next, required]);

@@ -2,6 +2,8 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { IMPORT_NOTICE_NEW } from '../imports.ts';
 import { ApiError, api, type Department, type Project } from '../api.ts';
 import { ContractStep, useContractStep } from './ContractStep.tsx';
+import { type GuideMode, chosenGuide } from '../guide.ts';
+import { GuideChoice } from './GuideModeForm.tsx';
 import { NewProjectLessons } from './NewProjectLessons.tsx';
 import { projectsChanged } from '../ui/menu.ts';
 import type { StageTemplate } from '../ui/stages.ts';
@@ -11,7 +13,7 @@ import { Button } from '../ui/Button.tsx';
 import { DateField } from '../ui/DateField.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
-export function NewProjectForm({ onCreated, guided = false, offerGuide = true, focusName = false }: { onCreated: (p: Project) => void; guided?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean; /** Opened from the guide's "Skip the guide": focus goes to the form's first field (D172). */ focusName?: boolean }) {
+export function NewProjectForm({ onCreated, guided = false, newToThis = false, offerGuide = true, focusName = false }: { onCreated: (p: Project) => void; guided?: boolean; /** Has never been a Project Manager: the PM guide is suggested. */ newToThis?: boolean; /** False for the organisation's first project, which is set up from this form (D172). */ offerGuide?: boolean; /** Opened from the guide's "Skip the guide": focus goes to the form's first field (D172). */ focusName?: boolean }) {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -21,6 +23,8 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
   const [templates, setTemplates] = useState<StageTemplate[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [isParent, setIsParent] = useState(false);
+  const [pickedGuide, setPickedGuide] = useState<GuideMode | 'off' | null>(null);
+  const guideMode = chosenGuide(pickedGuide, { guided, newToThis });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const contract = useContractStep();
@@ -61,6 +65,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
         ...(templateId ? { stageTemplateId: templateId } : {}),
         ...(isParent ? { isParent: true } : {}),
         ...(guided ? { guided: true } : {}),
+        ...(isParent || guideMode === 'off' ? {} : { guideMode }),
         ...(isParent ? {} : contract.body),
       });
       projectsChanged();
@@ -159,6 +164,7 @@ export function NewProjectForm({ onCreated, guided = false, offerGuide = true, f
             </p>
           </div>
         )}
+        {!isParent && <GuideChoice value={guideMode} onChange={setPickedGuide} />}
         {!isParent && <ContractStep step={contract} />}
         {departments.length === 0 && <Notice tone="warning" live={false}>No departments yet. An administrator adds them under Departments.</Notice>}
         {error && <Notice tone="error" focusRef={alertLine}>{error}</Notice>}

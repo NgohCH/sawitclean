@@ -63,7 +63,7 @@ Once published, the AI reads it automatically if automatic analysis is on for th
 
 Under **Proposals from this version**, choose **Find decisions and actions**. "Kainow sends this version to an AI model, then shows each proposal beside the passage it quoted. Nothing is saved as approved until you approve it."
 
-The run shows "Waiting to start", then "Reading the notes", then "Ready to review", with how many proposals it found. Choose **Review** to open the review screen (see [Proposals and authorising](08-proposals-and-authorising.md)). That screen is also where the meeting date is given, so dates like "by 12 December" can be worked out.
+The run shows "Waiting to start", then "Reading the notes", then "Ready to review", with how many proposals it found. When a note gives 20 proposals or more, Kainow also looks for repeats among them. This is one more AI request and uses a little more of the AI allowance. Choose **Review** to open the review screen (see [Proposals and authorising](08-proposals-and-authorising.md)). That screen is also where the meeting date is given, so dates like "by 12 December" can be worked out.
 
 If the run cannot go ahead, it says why. For example:
 
@@ -75,10 +75,10 @@ Members and grant holders also see the button, but Kainow refuses them.
 
 ### Long notes
 
-A note of more than 50,000 characters (about 8,000 words) is too long for one AI request, so Kainow reads it in parts of about 30,000 characters. The page says so first: "This note is long. Kainow will read it in about 6 parts. Each part uses some of the AI allowance." You do nothing differently. All the proposals come together in one list, each beside its passage in the full note.
+A note of more than 50,000 characters (about 8,000 words) is too long for one AI request, so Kainow reads it in parts of about 30,000 characters. The page says so first: "This note is long. Kainow will read it in about 6 parts. Each part, and looking for repeats, uses some of the AI allowance." You do nothing differently. All the proposals come together in one list, each beside its passage in the full note.
 
 - The run shows where it is: "Reading the notes · part 3 of 6". The parts are read one after another, so a long note takes several minutes. You can leave the page.
-- The same point made in two distant places of the note may be proposed twice. Kainow leaves out a repeat only when it is clearly the same one. Reject the one you do not need.
+- The same point made in two distant places of the note may be proposed twice. Kainow leaves out a repeat only when it is clearly the same one. When a note gives 20 proposals or more, Kainow then looks for repeats and shows them as groups. Keep one and reject the others in one step (see [Repeats](08-proposals-and-authorising.md#repeats)).
 - When the parts give different meeting dates, Kainow leaves the date for you to give.
 - A shorter note with very many decisions and actions may also be read in parts.
 
@@ -87,7 +87,7 @@ If the reading stops partway, for example because the AI allowance runs out, the
 - **Continue**: reads only the remaining parts. What was already read is not paid for again. The rest counts towards the allowance of the person who presses it.
 - **Review what was found**: opens the proposals found so far. The run ends there and is marked, for example "read 4 of 6 parts". To read the rest, you have to run the whole note again.
 
-**Run again** always reads the whole note from the start and uses the allowance for every part.
+**Run again** always reads the whole note from the start and uses the allowance for every part, and for looking for repeats.
 
 ## Who can read a note
 

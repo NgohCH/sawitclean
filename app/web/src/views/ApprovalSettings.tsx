@@ -1,6 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
 import { ApiError, api } from '../api.ts';
-import { waitingRequestsText } from '../changes.ts';
+import { PM_REVIEWS_AI, pmReviewOffText, policyFieldLabel, projectChangeText, waitingRequestsText } from '../changes.ts';
 import { formatWhen } from '../format.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -33,11 +33,10 @@ interface ProjectPolicy {
   effective: number;
   own: number | null;
   mayEdit: boolean;
+  pmReviewsAi: boolean;
+  mayEditPmReview: boolean;
   history: HistoryRow[];
 }
-
-const FIELD: Record<string, string> = { required: 'Approvals needed', projects_may_override: 'Projects may set their own count', projectsMayOverride: 'Projects may set their own count' };
-const fieldLabel = (f: string) => FIELD[f] ?? f;
 
 /** Choose to keep or restart the requests already waiting. Keep is preselected. */
 function PendingChoice({ pending, value, onChange }: { pending: number | null; value: 'keep' | 'restart'; onChange: (v: 'keep' | 'restart') => void }) {
@@ -58,7 +57,7 @@ function PendingChoice({ pending, value, onChange }: { pending: number | null; v
 }
 
 function historyText(h: HistoryRow): string {
-  return `${fieldLabel(h.field)} from ${h.oldValue ?? 'not set'} to ${h.newValue ?? 'not set'}${h.pendingChoice ? ` (waiting requests: ${h.pendingChoice === 'keep' ? 'kept' : 'restarted'})` : ''}`;
+  return `${policyFieldLabel(h.field)} from ${h.oldValue ?? 'not set'} to ${h.newValue ?? 'not set'}${h.pendingChoice ? ` (waiting requests: ${h.pendingChoice === 'keep' ? 'kept' : 'restarted'})` : ''}`;
 }
 
 const HISTORY_COLUMNS: Column<HistoryRow>[] = [
@@ -223,7 +222,7 @@ export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsStat
           <ul className="plain">
             {policy.history.map((h) => (
               <li key={h.id}>
-                {formatWhen(h.at)}: {h.actor} changed the count from {h.oldValue ?? 'the organisation count'} to {h.newValue ?? 'the organisation count'} — {h.reason}
+                {formatWhen(h.at)}: {h.actor} {projectChangeText(h)} — {h.reason}
               </li>
             ))}
           </ul>
@@ -233,13 +232,31 @@ export function ProjectApprovalsCurrent({ state }: { state: ProjectApprovalsStat
   );
 }
 
-/** The project's own count, when the organisation allows it. Only someone who may change it is given the form. */
+/** The project's own count and its Project Manager switch. Each is given only to someone who may change it. */
 export function ProjectApprovalsForm({ state, onDone }: { state: ProjectApprovalsState; onDone: () => void }) {
+  const { policy } = state;
+  return (
+    <>
+      {policy?.mayEdit && (
+        <SettingField name="approvals">
+          <ProjectCountForm state={state} onDone={onDone} />
+        </SettingField>
+      )}
+      {policy?.mayEditPmReview && (
+        <SettingField name="pmReview">
+          <PmReviewForm state={state} onDone={onDone} />
+        </SettingField>
+      )}
+    </>
+  );
+}
+
+/** The project's own count, when the organisation allows it. */
+function ProjectCountForm({ state, onDone }: { state: ProjectApprovalsState; onDone: () => void }) {
   const { policy, waiting, setError, setNotice, load } = state;
   const [choice, setChoice] = useState<string>(policy?.own == null ? '' : String(policy.own));
   const [reason, setReason] = useState('');
   const [pending, setPending] = useState<'keep' | 'restart'>('keep');
-  if (!policy?.mayEdit) return null;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -273,6 +290,48 @@ export function ProjectApprovalsForm({ state, onDone }: { state: ProjectApproval
           <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <Button variant="main" type="submit">Save</Button>
+      </form>
+    </Box>
+  );
+}
+
+/** Whether the Project Manager may accept and reject AI proposals here. */
+function PmReviewForm({ state, onDone }: { state: ProjectApprovalsState; onDone: () => void }) {
+  const { policy, setError, setNotice, load } = state;
+  const [allowed, setAllowed] = useState(policy?.pmReviewsAi ?? true);
+  const [reason, setReason] = useState('');
+  const hint = useId();
+  const offText = pmReviewOffText(policy?.pmReviewsAi ?? true, allowed);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      await api.post(`/projects/${state.projectId}/approval-policy/pm-review`, { allowed, reason });
+      setNotice('Saved.');
+      load();
+      onDone();
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  return (
+    <Box>
+      <form className="stack" onSubmit={save} aria-label={PM_REVIEWS_AI}>
+        <label className="check">
+          <input type="checkbox" checked={allowed} aria-describedby={hint} onChange={(e) => setAllowed(e.target.checked)} />
+          {PM_REVIEWS_AI}
+        </label>
+        <p id={hint} className="hint">What the Project Manager decides is marked so. People's proposals and imports stay with the Owner and Sponsors.</p>
+        {/* Always mounted, so a screen reader announces the text when it appears. */}
+        <StatusRegion>{offText && <p className="meta">{offText}</p>}</StatusRegion>
+        <label>
+          Reason for the change
+          <textarea required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <Button variant="main" type="submit" disabled={allowed === policy?.pmReviewsAi}>Save</Button>
       </form>
     </Box>
   );

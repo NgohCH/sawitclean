@@ -40,6 +40,7 @@ Warnings appear under the header when needed:
 | Tab | What it holds | Who sees it |
 | --- | --- | --- |
 | **Overview** | This page | Everyone who can open the project |
+| **PM guide** | A checklist for the Project Manager, while it is turned on; see [Documents and the PM guide](27-documents-and-pm-guide.md) | Project Manager, Deputies |
 | **Discussion** | Threads and meetings | Anyone with a role or an Audit or Oversight grant |
 | **Notes** | Meeting notes and minutes, with versions | The same |
 | **Proposals** | AI and people's proposals; the number shows how many wait | The same |
@@ -47,6 +48,7 @@ Warnings appear under the header when needed:
 | **Timeline** | Gantt chart, stage bars and a list | The same |
 | **Resources** | Resources the project needs; its budget, if tracked | Everyone who can open the project |
 | **Outputs** | Reports and documents, and their approval | Anyone with a role or a grant |
+| **Documents** | The charter, scope statement and other project documents, and their approval; see [Documents and the PM guide](27-documents-and-pm-guide.md) | Anyone with a role or a grant, unless a document is Restricted |
 | **People** | Roles, invitations, Audit and Oversight access | Everyone who can open the project |
 | **Settings** | The project's own settings | Everyone who can open the project (most are read-only for most people) |
 | **AI** | The project's AI connections, limits and use | Project Manager, Deputy, Owner, Sponsor, Administrator |
@@ -65,7 +67,7 @@ You can change how the tabs look (boxes or dividers) on My profile.
 
 From top to bottom:
 
-1. **What needs attention, then counts and Needs you in this project.** First one sentence, such as "! Needs attention: 5 overdue tasks, 1 missed milestone, 2 significant risks.", built only from figures Kainow already keeps: overdue and blocked tasks, missed milestones, significant risks, an empty required role, no independent escalation route and a deadline review due. Each part that has a list behind it is a link. With none of them it says "Nothing needs attention." Kainow does not judge whether a project is "on track". Then a row of boxes, each saying what it counts: **Tasks done**, **Overdue in this project**, the proposals waiting (**Waiting for your authorisation** if you are the Owner or a Sponsor, otherwise **Proposals waiting for the Owner or Sponsor**, in plain text because it is not yours to do) and **Due in the next 14 days**. Then **Needs you in this project**: your own Needs you items for this project. "Nothing in this project needs you now." when there are none.
+1. **What needs attention, then counts and Needs you in this project.** First one sentence, such as "! Needs attention: 5 overdue tasks, 1 missed milestone, 2 significant risks.", built only from figures Kainow already keeps: overdue and blocked tasks, missed milestones, significant risks, an empty required role, no independent escalation route and a deadline review due. Each part that has a list behind it is a link. With none of them it says "Nothing needs attention." Kainow does not judge whether a project is "on track". Then a row of boxes, each saying what it counts: **Tasks done**, **Overdue in this project**, the proposals waiting (**Waiting for your authorisation** counts those you may accept or reject now; if there are none, **Proposals waiting for authorisation** counts all that wait, in plain text) and **Due in the next 14 days**. Then **Needs you in this project**: your own Needs you items for this project. "Nothing in this project needs you now." when there are none.
 2. **Stage.** The project's stages as a flow: ✓ done, ● current (with how many days), ○ still to do. Then the substage, the **Planned end**, and the **Forecast** ("Forecast finish … (planned end …)" with **See the Gantt chart**) when Kainow has one.
 3. **Tasks.** A bar of completed, in progress, blocked and not started tasks, and **Open Work**. Under the bar: "Next milestone: Go live, 13 Nov 2026 (in 3 working days)" or "No milestones"; "Missed milestones: 2", which opens the **Work** tab at **Missed milestones**; and, when tasks have estimates, "Estimated effort: 42 d open · 18 d done · 6 tasks without an estimate". See [Milestones](07-tasks-and-subtasks.md#milestones) and [Estimates](07-tasks-and-subtasks.md#estimates).
 4. **Due in the next 14 days.** The unfinished tasks due soon, with their assignee and status.
@@ -80,7 +82,7 @@ From top to bottom:
 8. **Closing and reviews.** Items flagged after a decision changed, tasks waiting for new due dates, **Prepare closure**, and whether the Project Manager may close the project.
 9. **History.** Every stage period and status change, with who made it and why. Under **Imports and corrections** it also lists task imports, their authorisation, corrections and withdrawals, and "The import window closed."
 
-Depending on your role, further boxes appear on the Overview. These include held items, deletion delegation, approvals, action-item email, email delivery, archiving and the department move. Each is described in its own chapter.
+Depending on your role, further boxes appear on the Overview. These include held items and archiving. Each is described in its own chapter. Approvals, record deletion, the action-item email with its delivery list, and the department move are on the **Settings** tab.
 
 > **Kainow says:** "Only the Project Manager, Owner or a Sponsor can change the project's details, and not while it is Deferred or Closed."
 

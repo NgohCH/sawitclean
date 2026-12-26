@@ -4,15 +4,19 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { UUID } from '../common/uuid7';
 import { PG_POOL } from '../db/database.module';
-import { inAudience, replyScopeVisibleSql } from '../discussion/audience';
+import { activeManagerSql, audienceVisibleSql, inAudience, replyScopeVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
-import { type ProjectContext, ProjectAccess } from '../projects/access.service';
+import { NEEDED_DOCUMENTS } from '../documents/going-active';
+import { readsDocument } from '../documents/access';
+import { KIND_IN_FORCE, LATEST_EDIT } from '../extraction/extraction.service';
+import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { decide } from '../projects/matrix';
 import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
+import { liveSourceSql, notHeldSql, unheldRecordRefSql } from './deleted-sql';
 import { mayActOnRecords } from './records-deletion.service';
 import { type RecordKind, RECORD_KINDS } from './final-states';
 import { NOT_ASSIGNED_NAME } from '../records/tasks';
-import { personSql, rowMark } from '../people/person-sql';
+import { markedNameSql, personSql, rowMark } from '../people/person-sql';
 
 /** The output_events kinds (migration 0031). */
 export type OutputEventKind = string;
@@ -47,6 +51,16 @@ export interface HistoryLine {
   href?: string;
   /** On a `deleted` line whose item is still Deleted (not held) and which this viewer may restore now: what to restore. Never a title or text. */
   restore?: { kind: 'source' | RecordKind; id: string };
+}
+
+/** One line of the project's events: an import's, or what the Project Manager decided about an AI proposal. */
+export interface ProjectEventLine {
+  id: string;
+  kind: string;
+  at: string;
+  detail: Record<string, unknown>;
+  reason: string | null;
+  actor: string | null;
 }
 
 /** A Deleted item a holder of Inspect Deleted Content may open (history spec 4.7). */
@@ -90,8 +104,13 @@ export class HistoryService {
     private readonly audiences: AudienceService,
   ) {}
 
-  /** The project's `project_events` lines (D161): ids and counts in `detail`; an import's file name is read from its batch (which quarantine cleans). Anyone who may view the project sees them. */
-  async projectEvents(user: AuthUser, projectId: string) {
+  /**
+   * The project's `project_events` lines (D161): ids and counts in `detail`; an import's file name is read from its batch
+   * (which quarantine cleans). Anyone who may view the project sees them. With them, newest first, the Project Manager's
+   * decisions about AI proposals and, for whoever may read the document, a charter or scope statement that was skipped or
+   * brought back (guided mode).
+   */
+  async projectEvents(user: AuthUser, projectId: string): Promise<ProjectEventLine[]> {
     const ctx = await this.access.authorize(user, 'project.view', projectId);
     const { rows } = await this.pool.query(
       `SELECT e.id, e.kind, e.at, e.detail, e.reason, u.display_name AS actor, b.file_name AS "fileName"
@@ -100,7 +119,58 @@ export class HistoryService {
         WHERE e.project_id = $1 ORDER BY e.at DESC, e.id DESC`,
       [ctx.project.id],
     );
-    return rows.map((r) => ({ id: r.id as string, kind: r.kind as string, at: iso(r.at), detail: r.fileName ? { ...(r.detail as Record<string, unknown>), fileName: r.fileName as string } : (r.detail as Record<string, unknown>), reason: (r.reason as string | null) ?? null, actor: (r.actor as string | null) ?? null }));
+    const events = rows.map((r) => ({ id: r.id as string, kind: r.kind as string, at: iso(r.at), detail: r.fileName ? { ...(r.detail as Record<string, unknown>), fileName: r.fileName as string } : (r.detail as Record<string, unknown>), reason: (r.reason as string | null) ?? null, actor: (r.actor as string | null) ?? null }));
+    const skips = await this.pool.query(
+      `SELECT e.id, e.kind, e.at, e.reason, d.key, d.restricted, u.display_name AS actor
+         FROM project_document_events e JOIN project_documents d ON d.id = e.document_id JOIN users u ON u.id = e.actor_id
+        WHERE d.project_id = $1 AND d.key = ANY($2::text[]) AND e.kind IN ('skipped', 'brought_back') ORDER BY e.at DESC, e.seq DESC`,
+      [ctx.project.id, NEEDED_DOCUMENTS],
+    );
+    const seen = skips.rows.filter((r) => readsDocument(ctx, { restricted: r.restricted as boolean }));
+    const skipped = seen.map((r) => ({ id: r.id as string, kind: `document_${r.kind as string}`, at: iso(r.at), detail: { key: r.key as string }, reason: r.reason as string | null, actor: r.actor as string | null }));
+    return [...events, ...skipped, ...(await this.pmDecisions(ctx, user))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }
+
+  /**
+   * What the Project Manager accepted and rejected of the AI's proposals, as it stands now: an edit that sends a proposal
+   * back to waiting ends its line. Listed as the change list lists a proposal (`listedRequestSql`): nothing of a held one,
+   * nor of one from a note the viewer cannot read. A Deleted or held source (or its held discussion) or
+   * record leaves the line without wording or reason, also while a cleaned record is still under review.
+   */
+  private async pmDecisions(ctx: ProjectContext, user: AuthUser): Promise<ProjectEventLine[]> {
+    if (!canReadContent(ctx)) return [];
+    const { rows } = await this.pool.query(
+      `SELECT i.id, i.review_status AS status, i.reviewed_at AS at, ${markedNameSql('u')} AS actor, i.reject_reason AS reason,
+              COALESCE(rec.kind, ${KIND_IN_FORCE}) AS type, COALESCE(e.text, i.text) AS text,
+              ${liveSourceSql('s')} AND (s.kind <> 'discussion' OR EXISTS (SELECT 1 FROM discussion_threads lt WHERE lt.id = s.thread_id AND ${notHeldSql('lt')}))
+                AND ${unheldRecordRefSql('rec.kind', 'rec.id')} AS worded
+         FROM sources s
+         JOIN source_versions v ON v.source_id = s.id
+         JOIN extraction_runs r ON r.source_version_id = v.id
+         JOIN extraction_items i ON i.run_id = r.id
+         JOIN users u ON u.id = i.reviewed_by
+         LEFT JOIN audiences a ON a.id = s.audience_id
+         ${LATEST_EDIT}
+         LEFT JOIN LATERAL (
+           SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0
+           UNION ALL SELECT 'decision', id FROM decisions WHERE origin_item_id = i.id
+           UNION ALL SELECT 'question', id FROM questions WHERE origin_item_id = i.id
+           UNION ALL SELECT 'risk', id FROM risks WHERE origin_item_id = i.id
+           UNION ALL SELECT 'shared_item', id FROM shared_items WHERE origin_item_id = i.id) rec ON true
+        WHERE s.project_id = $1 AND i.reviewed_as = 'pm' AND i.review_status IN ('approved', 'rejected') AND ${notHeldSql('i')}
+          AND CASE WHEN s.publication = 'published' THEN COALESCE(${audienceVisibleSql('a', '$2', '$3')}, false)
+                   ELSE s.submitted_by = $2::uuid OR ${activeManagerSql('s.project_id', '$2', '$3')} END
+        ORDER BY i.reviewed_at DESC, i.id DESC`,
+      [ctx.project.id, user.id, ctx.today],
+    );
+    return rows.map((r) => ({
+      id: r.id as string,
+      kind: r.status === 'approved' ? 'proposal_accepted_by_pm' : 'proposal_rejected_by_pm',
+      at: iso(r.at),
+      detail: { type: r.type as string, ...(r.worded ? { text: r.text as string } : {}) },
+      reason: r.worded ? ((r.reason as string | null) ?? null) : null,
+      actor: r.actor as string,
+    }));
   }
 
   /** Newest first. 404 for anyone who is neither a participant nor an Active grant holder of the project. */

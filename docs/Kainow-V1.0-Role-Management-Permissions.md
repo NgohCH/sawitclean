@@ -91,7 +91,7 @@ Shared project discussions and ordinary project minutes are readable by active p
 
 Every role appointment, replacement, transfer, removal and extension must record its actor and history. Expiry changes retain the previous and new dates. Earlier role assignments and approvals must remain traceable.
 
-Role-management authority does not itself confer proposal-authorisation authority, AI-setting authority or other capabilities assigned to a different role. A person must hold the relevant permission separately.
+Role-management authority does not itself confer proposal-authorisation authority, AI-setting authority or other capabilities assigned to a different role. A person must hold the relevant permission separately. For example, the Project Manager may authorise or reject AI proposals while the project's switch is on (D203), but not people's proposals, imports or changes; see the [Permission Matrix](Kainow-V1.0-Permission-Matrix.md).
 
 ## 9. Complete permissions reference
 

@@ -1,23 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api, type Project } from '../api.ts';
 import { formatDay, formatWhen } from '../format.ts';
-import { historyLineTitle, listDeletions, type HistoryLine } from '../history.ts';
+import { historyEmptyText, historyLineTitle, listDeletions, type HistoryLine } from '../history.ts';
 import { HISTORY_KINDS, type HistoryKind, type HistoryRow, type ProjectEvent, historyRows } from '../manage.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { RestoreAction } from './DeleteRestore.tsx';
 import { Notice } from '../ui/Notice.tsx';
 
-/** What the table says when the chosen kind has no rows: the old History box's words where it had them. */
-const EMPTY: Record<HistoryKind | 'all', string> = {
-  all: 'None.',
-  Status: 'None yet. The project was created as a Draft.',
-  Stage: 'None.',
-  Deletion: 'Nothing has been deleted or restored.',
-  Import: 'None.',
-};
-
 /**
- * The History tab (spec 7.2): the project's status changes, stages, deletions and restorations, and imports as one table,
+ * The History tab (spec 7.2): the project's status changes, stages, deletions and restorations, imports, skipped documents and what the Project Manager decided about AI proposals as one table,
  * newest first, with a filter by kind. Deletions show their title and Restore only to whom the server sends them; someone
  * who may not see deletions (a 404) sees the rest.
  */
@@ -27,6 +18,7 @@ export function ProjectHistory({ project }: { project: Project }) {
   // Deletions are offered as a kind only once they were read: someone who may not see them (a 404) never sees them named.
   const [deletionsRead, setDeletionsRead] = useState(false);
   const [events, setEvents] = useState<ProjectEvent[]>([]);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [kind, setKind] = useState<HistoryKind | 'all'>('all');
   const filterId = useId();
   // After a Restore its row loses the button: say what happened and put focus on the message, not on nothing.
@@ -60,7 +52,18 @@ export function ProjectHistory({ project }: { project: Project }) {
   );
   useEffect(() => {
     let stale = false;
-    api.get<{ events: ProjectEvent[] }>(`/projects/${project.id}/history/events`).then((r) => !stale && setEvents(r.events), () => !stale && setEvents([]));
+    api.get<{ events: ProjectEvent[] }>(`/projects/${project.id}/history/events`).then(
+      (r) => {
+        if (stale) return;
+        setEvents(r.events);
+        setEventsError(null);
+      },
+      (e) => {
+        if (stale) return;
+        setEvents([]);
+        setEventsError(e instanceof ApiError ? e.message : "Could not load the imports and the Project Manager's decisions.");
+      },
+    );
     return () => {
       stale = true;
     };
@@ -92,7 +95,8 @@ export function ProjectHistory({ project }: { project: Project }) {
       </div>
       {restored && <Notice tone="success" focusRef={restoredRef}>{restored.text}</Notice>}
       {deletionsError && <Notice tone="error">{deletionsError}</Notice>}
-      <DataTable caption="History" captionHidden columns={columns} rows={shown} rowKey={(r) => r.key} loading={deletions === null} empty={EMPTY[kind]} />
+      {eventsError && <Notice tone="error">{eventsError}</Notice>}
+      <DataTable caption="History" captionHidden columns={columns} rows={shown} rowKey={(r) => r.key} loading={deletions === null} empty={historyEmptyText(kind, eventsError !== null)} />
     </section>
   );
 }

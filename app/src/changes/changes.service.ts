@@ -10,12 +10,14 @@ import { KIND_IN_FORCE, LATEST_EDIT } from '../extraction/extraction.service';
 import { activeManagerSql, audienceVisibleSql } from '../discussion/audience';
 import { FINANCE_KINDS, financeRequestVisibleSql, loadProjectFinanceSettings, mayReadFinance } from '../finance/readers';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
-import { GRANT_READ_ONLY, type ProjectStatus } from '../projects/matrix';
-import { membershipState } from '../projects/membership';
+import { GRANT_READ_ONLY, PROJECT_MATRIX, type ProjectStatus } from '../projects/matrix';
 import { type PersonMark, NOT_OUTSIDE, personSql, rowMark } from '../people/person-sql';
 import { DOES_NOT_APPROVE_COMMITMENTS } from '../outputs/approval-handler';
 import { loadOutputAccessRow, readsOutput } from '../outputs/readers';
+import { readsDocument } from '../documents/access';
+import { definition } from '../documents/catalogue';
 import type { Created } from '../records/records.service';
+import { SWITCHED_OFF, actingAs, approversFor, countedApprovals, eligibleApprovers, isAiProposal, mayReviewAi, rejectionEndsProposal } from './approvers';
 import { type ChangeHandler, HANDLERS, type RequestRow, type Row, type TargetKind } from './handlers';
 import { PolicyService } from './policy.service';
 import { type ChangeKind, approvalOutcome, kindAllowedIn } from './rules';
@@ -25,24 +27,41 @@ import { RESCHEDULE_NO_REVISE, causeOrNull, shownCauses, shownParentCauses } fro
 
 export const MISSING_ACCOUNTABILITY = 'The project is missing a required role, so proposals cannot be approved until it is repaired.';
 export const NOT_ELIGIBLE = 'Only an Owner or Sponsor of this project can approve.';
+const NOT_ELIGIBLE_TO_REJECT = 'Only an Owner or Sponsor of this project can reject.';
 export const STALE_VERSION = 'This change was revised; review the new version.';
 export const NOT_PENDING = 'This change is no longer waiting for authorisation.';
 export const NOT_EDITABLE = 'This change cannot be edited while approving.';
 export const HANDOVER_WITHDRAW = 'Only the person who offered this risk can withdraw the hand-over; the receiving project declines it.';
 export const notEnough = (need: number, have: number) => `Not enough approvers: needs ${need}, the project has ${have}.`;
 
+export { eligibleApprovers };
+
 const KINDS: readonly ChangeKind[] = [
-  'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output',
+  'authorise_proposal', 'amend_task', 'cancel_task', 'supersede_decision', 'withdraw_decision', 'deadline_review', 'reconcile_completion', 'risk_handover', 'approve_output', 'approve_document',
   'set_budget', 'finance_adjustment', 'amend_shared_item', 'remove_shared_item', 'set_own_dates',
   'reschedule_task', 'amend_series', 'stop_series',
 ];
 const STATUSES: readonly RequestRow['status'][] = ['pending', 'authorised', 'rejected', 'withdrawn', 'superseded'];
-const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item', 'task_series'];
+const TARGET_KINDS: readonly TargetKind[] = ['extraction_item', 'human_proposal', 'task', 'decision', 'risk', 'output_version', 'project_budget', 'expenditure', 'shared_item', 'task_series', 'document_version'];
 const NOUN: Record<TargetKind, string> = {
   extraction_item: 'proposal', human_proposal: 'proposal', task: 'task', decision: 'decision', risk: 'risk', output_version: 'output', project_budget: 'budget', expenditure: 'spending entry',
-  shared_item: 'shared item', task_series: 'repeating task',
+  shared_item: 'shared item', task_series: 'repeating task', document_version: 'document',
 };
 const STATUS_LABEL: Record<ProjectStatus, string> = { draft: 'Draft', planned: 'Planned', active: 'Active', deferred: 'Deferred', closed: 'Closed' };
+
+export const PROPOSAL_CHANGED = 'This proposal changed while you were authorising it. Load the page again to see it as it is.';
+
+/** An AI proposal as it was before its lock was asked for: its review status and the correction in force. */
+export interface SeenProposal {
+  reviewStatus: string;
+  editId: string | null;
+}
+
+interface SubmitOptions {
+  approveNow?: boolean;
+  /** For authorising an AI proposal: refused when it was rejected or corrected since. */
+  seen?: SeenProposal;
+}
 
 /** How each kind of target is loaded and locked (its project in "projectId"). */
 export const TARGET_SQL: Record<TargetKind, string> = {
@@ -63,6 +82,9 @@ export const TARGET_SQL: Record<TargetKind, string> = {
   output_version: `SELECT v.id, v.output_id AS "outputId", v.version_no AS "versionNo", v.status, v.stored_file_id AS "storedFileId", o.project_id AS "projectId"
                      FROM outputs o JOIN output_versions v ON v.output_id = o.id
                     WHERE v.id = $1 AND ${notHeldSql('v')} AND o.deleted_at IS NULL FOR UPDATE OF o, v`,
+  // A project document's version: the document is locked before its versions.
+  document_version: `SELECT v.id, v.document_id AS "documentId", v.version_no AS "versionNo", v.status, d.key, d.skipped_at AS "skippedAt", d.project_id AS "projectId"
+                       FROM project_documents d JOIN project_document_versions v ON v.document_id = d.id WHERE v.id = $1 FOR UPDATE OF d, v`,
   // A budget's target is its project (target id = project id).
   project_budget: `SELECT p.id, p.id AS "projectId" FROM projects p WHERE p.id = $1 FOR UPDATE`,
   expenditure: `SELECT x.id, x.project_id AS "projectId", x.amount::text AS amount, x.currency FROM expenditures x WHERE x.id = $1 FOR UPDATE`,
@@ -88,8 +110,11 @@ export interface RequestView {
   version: number;
   status: RequestRow['status'];
   requiredApprovals: number;
-  /** Who approved this version so far, each with the outside mark (spec 4.5). */
-  approvals: Array<{ name: string; at: Date } & PersonMark>;
+  /**
+   * Who approved this version so far, the role each acted in (null for an older approval) and the outside mark (spec
+   * 4.5). A waiting AI proposal lists only the approvals that still count.
+   */
+  approvals: Array<{ name: string; role: 'pm' | 'owner' | 'sponsor' | null; at: Date } & PersonMark>;
   terms: Record<string, unknown>;
   currentTerms?: Record<string, unknown>;
   /** The proposer's reason for the current version. */
@@ -104,10 +129,16 @@ export interface RequestView {
   offer?: { fromProject: { id: string; name: string }; risk: { id: string; description: string; severity: string } };
   /** For an output approval: which output version, and that approving it does not approve what the text mentions. */
   output?: { id: string; title: string; versionNo: number };
+  /** For a project document's approval: which document and version. */
+  document?: { key: string; title: string; versionNo: number };
   /** For an AI proposal: its type in force now (D130: a reviewer may have corrected the model's). */
   proposal?: { kind: string };
   notice?: string;
   mayApprove: boolean;
+  /** Someone acting as Project Manager (not also an Owner or Sponsor) can still approve it now: an AI proposal only. */
+  pmMayApprove: boolean;
+  /** Rejecting it, this viewer would reject the proposal itself (a Project Manager's rejection of an AI proposal). */
+  rejectionEndsProposal: boolean;
   mayRevise: boolean;
   mayWithdraw: boolean;
   why: string | null;
@@ -144,11 +175,6 @@ const clientTerms = (terms: Record<string, unknown>): Record<string, unknown> =>
   return rest;
 };
 
-/** People holding an Active Owner or Sponsor membership today: the ones who may approve (each counts once). */
-export const eligibleApprovers = (ctx: ProjectContext): string[] => [
-  ...new Set(ctx.rows.filter((m) => (m.role === 'owner' || m.role === 'sponsor') && membershipState(m, ctx.today) === 'active').map((m) => m.userId)),
-];
-
 /**
  * Why nobody can approve this request now (null when they can, subject to who is asking). `handlerBlock` is what the
  * kind's handler says about the project (`approvalBlockedBy`), worked out by the caller; checked after the shared rules.
@@ -159,7 +185,7 @@ function approvalBlocked(ctx: ProjectContext, request: RequestRow, handlerBlock:
   if (!kindAllowedIn(request.kind, ctx.project.status, 'approve', { closureBatch: isClosureBatch(request.batchId, request.projectId) })) {
     return `This change cannot be approved while the project is ${STATUS_LABEL[ctx.project.status]}.`;
   }
-  const eligible = eligibleApprovers(ctx).length;
+  const eligible = approversFor(ctx, request).length;
   if (eligible < request.requiredApprovals) return notEnough(request.requiredApprovals, eligible);
   return handlerBlock;
 }
@@ -172,10 +198,23 @@ function approvalBlocked(ctx: ProjectContext, request: RequestRow, handlerBlock:
 export function changeMayApprove(ctx: ProjectContext, request: RequestRow, givenApproverIds: string[], userId: string, handlerBlock: string | null = null): boolean {
   return (
     request.status === 'pending' &&
-    eligibleApprovers(ctx).includes(userId) &&
+    approversFor(ctx, request).includes(userId) &&
     approvalBlocked(ctx, request, handlerBlock) === null &&
     !givenApproverIds.includes(userId)
   );
+}
+
+/**
+ * Refuses (403) someone who may not decide this request. The Project Manager, who may decide an AI proposal only, also
+ * needs the project to be Planned or Active, and hears why when the Owner has turned this off.
+ */
+function assertDecides(ctx: ProjectContext, request: RequestRow, userId: string, refusal: string): void {
+  if (isAiProposal(request) && actingAs(ctx, userId) === 'pm') {
+    const verdict = mayReviewAi(ctx);
+    if (!verdict.allowed) throw new ForbiddenException(verdict.reason);
+  }
+  // An AI proposal has one more kind of approver, so its refusal is the matrix's, which names them.
+  if (!approversFor(ctx, request).includes(userId)) throw new ForbiddenException(isAiProposal(request) ? PROJECT_MATRIX['ai_proposal.review'].refusal : refusal);
 }
 
 /**
@@ -207,12 +246,17 @@ export function listedRequestSql(readable: boolean, userParam: string, todayPara
                     AND (oo.review_state <> 'review_required' OR change_requests.status <> 'pending')
                     AND (NOT EXISTS (SELECT 1 FROM audiences oa WHERE oa.id = oo.audience_id AND oa.mode = 'restricted')
                          OR EXISTS (SELECT 1 FROM audience_members om WHERE om.audience_id = oo.audience_id AND om.user_id = ${userParam}::uuid)))))
+          -- A request about a Restricted project document exists only for those who may read the document (guided mode).
+          AND (target_kind <> 'document_version' OR (${readable ? 'true' : 'false'} AND EXISTS (
+                 SELECT 1 FROM project_document_versions dv JOIN project_documents dd ON dd.id = dv.document_id
+                  WHERE dv.id = change_requests.target_id AND (NOT dd.restricted OR ${activeManagerSql('dd.project_id', userParam, todayParam)}))))
           -- A finance request is financial detail: only its project's finance readers see it, or a count of it (spec 3.6).
           AND ${financeRequestVisibleSql('change_requests', userParam, todayParam)}`;
 }
 
 /**
- * Change requests: anything that needs Owner/Sponsor authorisation is submitted as a request, approved by a
+ * Change requests: anything that needs authorisation (the Owner's and Sponsors', or for an AI proposal also the Project
+ * Manager's) is submitted as a request, approved by a
  * configurable number of distinct approvers in any order, and applied by the approval that completes the count, in
  * that approval's transaction (spec §3).
  */
@@ -270,7 +314,7 @@ export class ChangesService {
   /** A refused rule: 400 (missing input), 403 (not this person's) or 409 (state). */
   private static refuse(reason: string): never {
     if (reason.startsWith('Write ') || reason === 'A reason is required.') throw new BadRequestException(reason);
-    if (reason.startsWith('Only ') || reason === GRANT_READ_ONLY) throw new ForbiddenException(reason);
+    if (reason.startsWith('Only ') || reason === GRANT_READ_ONLY || reason === SWITCHED_OFF) throw new ForbiddenException(reason);
     throw new ConflictException(reason);
   }
 
@@ -283,6 +327,16 @@ export class ChangesService {
       throw new ForbiddenException(GRANT_READ_ONLY);
     }
     return ctx;
+  }
+
+  /**
+   * Refuses an AI proposal that is no longer as it was seen. Read after its lock, in its own statement: the locking one does
+   * not see a correction saved while it waited. One accepted since goes on: a second click is answered with the record.
+   */
+  private async refuseIfChanged(c: PoolClient, itemId: string, seen: SeenProposal): Promise<void> {
+    const { rows } = await c.query<SeenProposal>(`SELECT i.review_status AS "reviewStatus", e.id AS "editId" FROM extraction_items i ${LATEST_EDIT} WHERE i.id = $1`, [itemId]);
+    const [now] = rows;
+    if (now.editId !== seen.editId || (now.reviewStatus !== seen.reviewStatus && now.reviewStatus !== 'approved')) throw new ConflictException(PROPOSAL_CHANGED);
   }
 
   /** The target, locked. It belongs to `projectId`, unless the kind of change is made in another project (risk hand-over). */
@@ -345,7 +399,7 @@ export class ChangesService {
     user: AuthUser,
     projectId: string,
     input: { kind: ChangeKind; targetKind: TargetKind; targetId: string; terms: Record<string, unknown>; batchId?: string | null; reason?: string | null },
-    opts: { approveNow?: boolean } = {},
+    opts: SubmitOptions = {},
   ): Promise<{ request: RequestView; applied?: AppliedResult }> {
     return this.withDelivery((c, later) => this.submitWithin(c, user, projectId, input, opts, later));
   }
@@ -359,7 +413,7 @@ export class ChangesService {
     user: AuthUser,
     projectId: string,
     input: { kind: ChangeKind; targetKind: TargetKind; targetId: string; terms: Record<string, unknown>; batchId?: string | null; reason?: string | null },
-    opts: { approveNow?: boolean },
+    opts: SubmitOptions,
     later: (d: Deliver) => void,
   ): Promise<{ request: RequestView; applied?: AppliedResult }> {
     const out = await this.submitBare(c, user, projectId, input, opts, later);
@@ -375,7 +429,7 @@ export class ChangesService {
     user: AuthUser,
     projectId: string,
     input: { kind: ChangeKind; targetKind: TargetKind; targetId: string; terms: Record<string, unknown>; batchId?: string | null; reason?: string | null },
-    opts: { approveNow?: boolean },
+    opts: SubmitOptions,
     later: (d: Deliver) => void,
     prepared?: Prepared,
   ): Promise<{ ctx: ProjectContext; requestId: string; applied?: AppliedResult }> {
@@ -389,12 +443,13 @@ export class ChangesService {
     const at = this.now();
     const ctx = prepared?.ctx ?? (await this.actor(c, user, projectId));
     const target = await this.lockTarget(c, input.targetKind, input.targetId, projectId);
+    if (opts.seen) await this.refuseIfChanged(c, input.targetId, opts.seen);
     const refusal = handler.mayPropose(ctx, target, user);
     if (refusal) ChangesService.refuse(refusal);
     if (!kindAllowedIn(input.kind, ctx.project.status, 'submit', { closureBatch: isClosureBatch(input.batchId, projectId) })) {
       throw new ConflictException(`This change cannot be proposed while the project is ${STATUS_LABEL[ctx.project.status]}.`);
     }
-    const approving = !!opts.approveNow && eligibleApprovers(ctx).includes(user.id);
+    const approving = !!opts.approveNow && approversFor(ctx, input).includes(user.id);
     if (approving && ctx.missingAccountability) throw new ConflictException(MISSING_ACCOUNTABILITY);
     const open = await c.query(`SELECT 1 FROM change_requests WHERE target_kind = $1 AND target_id = $2 AND status = 'pending'`, [input.targetKind, target.id]);
     if (open.rowCount) throw new ConflictException(`This ${NOUN[input.targetKind]} already has a change waiting for authorisation.`);
@@ -428,25 +483,31 @@ export class ChangesService {
     checked?: Record<string, unknown>,
   ) {
     const ins = await c.query(
-      `INSERT INTO approvals (id, request_id, version, approver_id, at) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO approvals (id, request_id, version, approver_id, approver_role, at) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT ON CONSTRAINT approvals_once_per_version DO NOTHING`,
-      [uuidv7(at.getTime()), request.id, request.version, user.id, at],
+      [uuidv7(at.getTime()), request.id, request.version, user.id, actingAs(ctx, user.id), at],
     );
     if (!ins.rowCount) return undefined;
     await this.audit(c, at, 'approved', user.id, request, { version: request.version });
-    const outcome = approvalOutcome({ required: request.requiredApprovals, approverIds: await this.approverIds(c, request), eligibleIds: eligibleApprovers(ctx) });
+    const outcome = approvalOutcome({ required: request.requiredApprovals, approverIds: await this.approverIds(c, request), eligibleIds: approversFor(ctx, request) });
     if (outcome.state !== 'authorised') return undefined;
     return this.complete(c, ctx, request, target, handler, user, at, later, checked);
   }
 
   /**
    * The request's project, locked, then the request itself, locked. A finance request is not found (404) by anyone who
-   * may not read the project's finance, as if it did not exist (spec 3.6).
+   * may not read the project's finance, as if it did not exist (spec 3.6); so is one about a project document the
+   * person may not read.
    */
   private async load(c: PoolClient, user: AuthUser, requestId: string, needRole: boolean) {
     if (!UUID.test(requestId)) throw new NotFoundException();
-    const peek = (await c.query(`SELECT project_id, kind FROM change_requests WHERE id = $1`, [requestId])).rows[0];
+    const peek = (await c.query(`SELECT project_id, kind, target_id FROM change_requests WHERE id = $1`, [requestId])).rows[0];
     if (!peek) throw new NotFoundException();
+    if (peek.kind === 'approve_document') {
+      const ctx = await this.access.load(peek.project_id, user, c);
+      const d = (await c.query(`SELECT d.restricted FROM project_document_versions v JOIN project_documents d ON d.id = v.document_id WHERE v.id = $1`, [peek.target_id])).rows[0];
+      if (!ctx || !d || !readsDocument(ctx, d)) throw new NotFoundException();
+    }
     if ((FINANCE_KINDS as readonly string[]).includes(peek.kind)) {
       const ctx = await this.access.load(peek.project_id, user, c);
       if (!ctx || !mayReadFinance(ctx, await loadProjectFinanceSettings(c, peek.project_id))) throw new NotFoundException();
@@ -472,7 +533,7 @@ export class ChangesService {
     return (await this.handler(kind)?.approvalBlockedBy?.(db, ctx)) ?? null;
   }
 
-  /** { version, terms? } by an Owner or Sponsor. Approving an already authorised request changes nothing. */
+  /** { version, terms? } by an Owner or Sponsor, or for an AI proposal the Project Manager. Approving an already authorised request changes nothing. */
   async approve(user: AuthUser, requestId: string, input: { version?: unknown; terms?: unknown }): Promise<{ request: RequestView; applied?: AppliedResult }> {
     return this.withDelivery((c, later) => this.approveWithin(c, user, requestId, input.version, later, input.terms));
   }
@@ -506,7 +567,7 @@ export class ChangesService {
     const input = { version, terms };
     const at = this.now();
     const { ctx, request } = prepared ? await this.loadPrepared(c, prepared, requestId) : await this.load(c, user, requestId, false);
-    if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException(NOT_ELIGIBLE);
+    assertDecides(ctx, request, user.id, NOT_ELIGIBLE);
     if (request.status === 'authorised') return { ctx };
     if (request.status !== 'pending') throw new ConflictException(NOT_PENDING);
     if (input.version !== request.version) throw new ConflictException(STALE_VERSION);
@@ -579,17 +640,19 @@ export class ChangesService {
     return rows.length;
   }
 
-  /** { reason } by an Owner or Sponsor: ends the request. */
+  /** { reason } by an Owner or Sponsor, or for an AI proposal the Project Manager: ends the request (and, by the Project Manager, rejects the proposal). */
   async reject(user: AuthUser, requestId: string, input: { reason?: unknown }) {
     const reason = readReason(input.reason, 'a reason', { refusal: 'A reason is required.' });
     const at = this.now();
     return this.tx(async (c) => {
       const { ctx, request } = await this.load(c, user, requestId, false);
-      if (!eligibleApprovers(ctx).includes(user.id)) throw new ForbiddenException('Only an Owner or Sponsor of this project can reject.');
+      assertDecides(ctx, request, user.id, NOT_ELIGIBLE_TO_REJECT);
       if (request.status !== 'pending') throw new ConflictException(NOT_PENDING);
       await c.query(`UPDATE change_requests SET status = 'rejected', decided_by = $2, decided_at = $3, reason = $4 WHERE id = $1`, [request.id, user.id, at, reason]);
       await this.audit(c, at, 'rejected', user.id, request, { version: request.version });
-      return { request: await this.view(c, ctx, user, await this.lockRequest(c, requestId)) };
+      const rejected = await this.lockRequest(c, requestId);
+      await this.handler(request.kind)?.afterReject?.(c, ctx, rejected, user, at);
+      return { request: await this.view(c, ctx, user, rejected) };
     });
   }
 
@@ -696,17 +759,17 @@ export class ChangesService {
         [ids],
       )
     ).rows) versions.set(v.requestId, { terms: v.terms, reason: v.reason });
-    const approvals = new Map<string, Array<{ userId: string; name: string; at: Date } & PersonMark>>();
+    const approvals = new Map<string, Array<{ approverId: string } & RequestView['approvals'][number]>>();
     for (const a of (
       await db.query(
-        `SELECT a.request_id AS "requestId", a.approver_id AS "userId", u.display_name AS name, ${personSql('u')}, a.at
+        `SELECT a.request_id AS "requestId", a.approver_id AS "approverId", a.approver_role AS role, u.display_name AS name, ${personSql('u')}, a.at
            FROM approvals a JOIN change_requests r ON r.id = a.request_id AND r.version = a.version JOIN users u ON u.id = a.approver_id
           WHERE a.request_id = ANY($1::uuid[]) ORDER BY a.at, a.id`,
         [ids],
       )
     ).rows) {
       const list = approvals.get(a.requestId) ?? [];
-      list.push({ userId: a.userId, name: a.name, at: a.at, ...rowMark(a) });
+      list.push({ approverId: a.approverId, name: a.name, role: a.role, at: a.at, ...rowMark(a) });
       approvals.set(a.requestId, list);
     }
     const people = new Map<string, { name: string } & PersonMark>(
@@ -726,6 +789,14 @@ export class ChangesService {
       ).rows) offers.set(o.riskId, { fromProject: { id: o.projectId, name: o.name }, risk: { id: o.riskId, description: o.description, severity: o.severity } });
     }
     const outputs = await this.readableOutputs(db, ctx, rows.filter((r) => r.kind === 'approve_output').map((r) => r.targetId));
+    const documentVersions = rows.filter((r) => r.kind === 'approve_document').map((r) => r.targetId);
+    const documents = new Map<string, NonNullable<RequestView['document']>>(
+      documentVersions.length === 0
+        ? []
+        : (
+            await db.query(`SELECT v.id, v.version_no AS "versionNo", d.key FROM project_document_versions v JOIN project_documents d ON d.id = v.document_id WHERE v.id = ANY($1::uuid[])`, [documentVersions])
+          ).rows.map((x) => [x.id, { key: x.key, title: definition(x.key)?.title ?? x.key, versionNo: x.versionNo }]),
+    );
     const itemIds = [...new Set(rows.filter((r) => r.targetKind === 'extraction_item').map((r) => r.targetId))];
     const proposalKinds = new Map<string, string>(
       itemIds.length === 0
@@ -768,6 +839,8 @@ export class ChangesService {
       const version = versions.get(r.id) as { terms: Record<string, unknown>; reason: string | null };
       const given = approvals.get(r.id) ?? [];
       const pending = r.status === 'pending';
+      // Of a waiting AI proposal, an approval by someone who may no longer give one (switched off, replaced) is not shown.
+      const shown = pending && isAiProposal(r) ? countedApprovals(ctx, r, given) : given;
       const handlerBlock = handlerBlocks.get(r.kind) ?? null;
       const why = ChangesService.blocked(ctx, r, handlerBlock);
       const offer = r.kind === 'risk_handover' ? offers.get(r.targetId) : undefined;
@@ -779,7 +852,7 @@ export class ChangesService {
         version: r.version,
         status: r.status,
         requiredApprovals: r.requiredApprovals,
-        approvals: given.map((a) => ({ name: a.name, at: a.at, outside: a.outside, outsideDomain: a.outsideDomain })),
+        approvals: shown.map((a) => ({ name: a.name, role: a.role, at: a.at, outside: a.outside, outsideDomain: a.outsideDomain })),
         terms: cause ? { ...version.terms, cause: cause.cause } : parentCauses.has(r.id) ? { ...version.terms, cause: parentCauses.get(r.id) } : version.terms,
         reason: version.reason,
         outcomeReason: r.reason,
@@ -791,7 +864,10 @@ export class ChangesService {
         ...(offer ? { offer } : {}),
         ...(proposalKinds.has(r.targetId) && r.targetKind === 'extraction_item' ? { proposal: { kind: proposalKinds.get(r.targetId) as string } } : {}),
         ...(r.kind === 'approve_output' ? { ...(outputs.get(r.targetId) ? { output: outputs.get(r.targetId) } : {}), notice: DOES_NOT_APPROVE_COMMITMENTS } : {}),
-        mayApprove: changeMayApprove(ctx, r, given.map((a) => a.userId), user.id, handlerBlock),
+        ...(documents.has(r.targetId) ? { document: documents.get(r.targetId), notice: DOES_NOT_APPROVE_COMMITMENTS } : {}),
+        mayApprove: changeMayApprove(ctx, r, given.map((a) => a.approverId), user.id, handlerBlock),
+        pmMayApprove: approversFor(ctx, r).some((id) => actingAs(ctx, id) === 'pm' && changeMayApprove(ctx, r, given.map((a) => a.approverId), id, handlerBlock)),
+        rejectionEndsProposal: rejectionEndsProposal(ctx, r, user.id),
         // A reschedule (and a parent's, an amend_shared_item with a cause) is withdrawn and sent again, never revised.
         mayRevise: pending && r.submittedBy === user.id && r.kind !== 'reschedule_task' && !parentCauses.has(r.id),
         // The receiving project declines a hand-over (an Owner or Sponsor rejects it); only the offerer withdraws it.

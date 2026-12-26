@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DueReading, Item, Run } from './api.ts';
-import { blocksApproval, dueLine, editFormFrom, formatDay, formatSpan } from './due.ts';
+import { blocksApproval, dueLine, editFormFrom, formatDay, formatSpan, meetingDateLine } from './due.ts';
 
 const reading = (over: Partial<DueReading>): DueReading => ({
   state: 'needs_date', earliest: null, latest: null, event: null, reason: null, note: null, usedMeetingDate: false, ...over,
@@ -74,4 +74,10 @@ test("the edit form starts from the wording and the reviewer's due, so saving ne
   });
   assert.deepEqual(editFormFrom(item()), { text: 'Do it', owner: '', due: '', dueEarliest: '', dueLatest: '', dueEvent: '', ignoreModelEvent: false });
   assert.equal(editFormFrom(item({ reviewerDue: { earliest: null, latest: null, event: null, ignoreModelEvent: true } })).ignoreModelEvent, true);
+});
+
+test('the meeting date line says where the date came from, or that the notes give none', () => {
+  assert.equal(meetingDateLine(run('2026-11-09', 'notes')), 'Meeting date: 9 Nov 2026 (from the notes)');
+  assert.equal(meetingDateLine(run('2026-11-09', 'reviewer')), 'Meeting date: 9 Nov 2026 (you entered it)');
+  assert.equal(meetingDateLine(run(null, 'none')), 'The notes do not give a meeting date.');
 });
