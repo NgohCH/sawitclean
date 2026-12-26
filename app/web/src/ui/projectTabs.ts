@@ -20,12 +20,16 @@ export interface ProjectTabsContext {
   /** How many tasks wait for that new date (the Deadline review badge). */
   deadlineTasks?: number;
   mayViewAi: boolean;
-  /** Proposals waiting for review that this person may read. */
+  /** Waiting proposals that this person may accept or reject now, as the server counts them (the Proposals badge). */
   waiting: number;
   /** Overdue tasks. */
   overdue: number;
   /** A parent of sub-projects (D144): its own set of tabs. */
   isParent?: boolean;
+  /** One of a parent's sub-projects: no Documents or PM guide yet. */
+  isSubProject?: boolean;
+  /** The PM guide is on. */
+  guided?: boolean;
   /** Reaches the parent only through one of its sub-projects: Announcements and the shared items, nothing else. */
   childMember?: boolean;
 }
@@ -33,9 +37,6 @@ export interface ProjectTabsContext {
 export interface ProjectTab { key: string; text: string; badge?: { count: number; meaning: Meaning } }
 
 const badge = (count: number, meaning: Meaning) => (count > 0 ? { badge: { count, meaning } } : {});
-
-/** Who reviews proposals (`proposal.review`): the Owner and Sponsors. The server decides; this only places the badge. */
-export const mayReviewProposals = (roles: readonly string[]): boolean => roles.includes('owner') || roles.includes('sponsor');
 
 /**
  * A parent's tabs (spec §8): Overview, Grid, Sub-projects, Shared items, Announcements, Timeline, Settings, then People
@@ -69,14 +70,15 @@ export function projectTabs(ctx: ProjectTabsContext): ProjectTab[] {
   const c = ctx.contentAllowed;
   const tabs: Array<ProjectTab | false> = [
     { key: 'overview', text: 'Overview' },
+    ctx.guided === true && ctx.roles.some((r) => r === 'pm' || r === 'deputy_pm') && { key: 'guide', text: 'PM guide' },
     c && { key: 'discussion', text: 'Discussion' },
     c && { key: 'notes', text: 'Notes' },
-    // The "needs review" count is for those who review proposals (the Owner and Sponsors), not for everyone who reads them.
-    c && { key: 'proposals', text: 'Proposals', ...(mayReviewProposals(ctx.roles) ? badge(ctx.waiting, 'review') : {}) },
+    c && { key: 'proposals', text: 'Proposals', ...badge(ctx.waiting, 'review') },
     c && { key: 'work', text: 'Work', ...badge(ctx.overdue, 'overdue') },
     c && { key: 'timeline', text: 'Timeline' },
     { key: 'resources', text: 'Resources' },
     c && { key: 'outputs', text: 'Outputs' },
+    c && !ctx.isSubProject && { key: 'documents', text: 'Documents' },
     { key: 'people', text: 'People' },
     { key: 'settings', text: 'Settings' },
     ctx.mayViewAi && { key: 'ai', text: 'AI' },
@@ -122,13 +124,17 @@ export function projectViewFor(tab: string, itemId: string | undefined, isParent
   return tab === 'notes' && itemId ? 'proposals' : tab;
 }
 
-const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|history|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
+const PROJECT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})(?:\/(guide|grid|sub-projects|shared-items|announcements|people|discussion|notes|proposals|work|drafts|review|settings|ai|feedback|closing|deadline-review|deleted|history|timeline|outputs|resources\/report|resources)(?:\/([0-9a-f-]{36}))?)?(?:\?[^#]*)?$/i;
+/** A document is named by its key (`closing_report`), not by an id. */
+const DOCUMENT_ADDRESS = /^#\/projects\/([0-9a-f-]{36})\/documents(?:\/([a-z_]{1,40}))?(?:\?[^#]*)?$/;
 const TASK_ADDRESS = /^#\/projects\/([0-9a-f-]{36})\/tasks\/([0-9a-f-]{36})$/i;
 
 /** What a project address shows: `tasks/<id>` is one task's page (`task`), `work/<id>` still the Work tab at that row. Null for any other address. */
 export function parseProjectHash(hash: string): { projectId: string; tab: string; itemId: string | undefined } | null {
   const task = TASK_ADDRESS.exec(hash);
   if (task) return { projectId: task[1], tab: 'task', itemId: task[2] };
+  const document = DOCUMENT_ADDRESS.exec(hash);
+  if (document) return { projectId: document[1], tab: 'documents', itemId: document[2] };
   const m = PROJECT_ADDRESS.exec(hash);
   return m ? { projectId: m[1], tab: m[2] ?? 'overview', itemId: m[3] } : null;
 }

@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { Pool } from 'pg';
 import { loadDatabaseConfig } from '../config';
 import { runMigrations } from '../db/migrate';
+import { emptySections } from '../documents/state';
 import { SKIP_NO_DB, appRolePool, asAppRole, resetPublicSchema, testDatabaseUrl } from '../testing/db';
 import { SAMPLE_SCHEMA, buildSampleArea, emptySampleArea, sampleDatabaseUrl } from './area';
 import { type StoryCopy, writeBase, writeCopy } from './story';
@@ -54,6 +55,19 @@ describe('the sample project’s story', { skip: SKIP_NO_DB }, () => {
     assert.equal(await count('lessons WHERE project_id = $1', p), 2);
     assert.equal(await count(`change_requests WHERE project_id = $1 AND status = 'pending' AND kind = 'approve_output'`, p), 1);
     for (const [name, id] of Object.entries(c.marks)) assert.match(id, /^[0-9a-f-]{36}$/, name);
+  });
+
+  test('its charter and scope statement are written in full and approved before the project went Active', async () => {
+    const c = await copy(TUESDAY);
+    const { rows } = await sample.query(
+      `SELECT d.key, d.sections, v.body, v.status, v.approval_request_id IS NOT NULL AS approved,
+              (SELECT max(at) FROM project_document_events e WHERE e.document_id = d.id AND e.kind = 'approved') < (SELECT at FROM project_transitions WHERE project_id = d.project_id AND to_status = 'active') AS "inTime"
+         FROM project_documents d JOIN project_document_versions v ON v.document_id = d.id WHERE d.project_id = $1 ORDER BY d.key`,
+      [c.projectId],
+    );
+    assert.deepEqual(rows.map((r) => [r.key, r.status, r.approved, r.inTime]), [['charter', 'approved', true, true], ['scope', 'approved', true, true]]);
+    for (const r of rows) assert.deepEqual(emptySections(r.body, r.sections), [], r.key);
+    assert.equal((await sample.query(`SELECT guide_mode FROM projects WHERE id = $1`, [c.projectId])).rows[0].guide_mode, 'simplified');
   });
 
   test('every quote is where the note says it is', async () => {

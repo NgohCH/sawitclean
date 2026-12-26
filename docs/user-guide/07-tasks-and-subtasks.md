@@ -55,7 +55,7 @@ On a narrow screen the board shows one column at a time; pick it from **Column**
 - **Start** and **Due**, with the project's calendar;
 - **Details and actions**: the source quote, **Open its proposal**, the task's buttons and **History**.
 
-The **Show** box above the list chooses **All tasks**, **Mine** (the tasks assigned to you), **Milestones only** or **Missed milestones**.
+The **Show** box above the list chooses **All tasks**, **Mine** (the tasks assigned to you), **Milestones only** or **Missed milestones**. When the project has records the Project Manager accepted from the AI, it also offers **Accepted by the Project Manager** (see [What the Project Manager accepts](08-proposals-and-authorising.md#what-the-project-manager-accepts)).
 
 When there are no tasks: "No tasks yet. Authorise an action on the review screen to create one."
 

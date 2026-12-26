@@ -6,6 +6,85 @@ Each release has a section headed `## X.Y.Z`. The release script (`scripts/relea
 
 Nothing yet.
 
+## 0.1.0-rc.4
+
+LOOK AND FEEL: NEW SCREENS FOR PROJECT MANAGERS. TELL PEOPLE BEFORE YOU APPROVE THIS UPDATE. Colours, menus and the pages people already use keep their look.
+- Projects have a new Documents tab, under More. Parent projects and their sub-projects do not.
+- Project Managers and Deputies can have a new PM guide tab. It appears only when the Project Manager turns it on. The New project form asks about it.
+- On the review page, AI proposals that say the same thing are shown together, and there is a new button, "Look for repeats".
+- Project Managers now see the buttons to accept or reject AI proposals. Read the next part.
+
+DECIDE FIRST: PROJECT MANAGERS CAN NOW ACCEPT AI PROPOSALS
+- Until now, only an Owner or a Sponsor could accept or reject what the AI found in notes and discussions. After this update the Project Manager can too, in every project, existing ones included.
+- An Owner or a Sponsor can turn this off for a project: Settings, Approvals, "The Project Manager may accept and reject AI proposals". If a project should not have it, ask them to turn it off right after the update.
+- What the Project Manager accepted alone, or rejected, is marked so and listed in the project's History.
+- Where two approvals are needed, the Project Manager's counts as one.
+- People's own proposals, imported tasks and changes to approved work still need an Owner or a Sponsor.
+
+HOW URGENT: INSTALL SOON if you use AI to read notes or discussions. Otherwise it can wait for a quiet time.
+- "Report a suspected secret" has never worked on an AI proposal: it fails, and nothing is held. Until you update, report the note the proposal came from instead.
+- Until you update, accepting a proposal can record a wording that someone else changed after you opened the page.
+- If you wait, everything else keeps working as it does now.
+
+NEW: REPEATED AI PROPOSALS ARE GROUPED
+- Keep one of the repeats, or a combined wording that the AI writes and you can edit. The others are rejected in the same step. The one you keep still waits to be accepted.
+- Kainow looks for repeats by itself when a reading ends with 20 proposals or more. "Look for repeats" does it when you ask.
+- This is an extra, paid request to the AI service, within the spending limits you already set. We estimate about MYR 0.20 for 200 proposals.
+- When the AI cannot be used, Kainow compares the wording only, and says so.
+
+NEW: PROJECT DOCUMENTS
+- A charter, a scope statement, a closing report and six more, each with its sections ready and hints beside the text.
+- Every version is kept. An Owner or a Sponsor approves one, and it downloads as Word or PDF.
+- A document can be limited to the project's leadership, or skipped with a reason.
+- Enterprise Administrators can change what each document starts from: Settings, Document templates.
+
+NEW: A GUIDE FOR PROJECT MANAGERS
+- A checklist, phase by phase, in a Simplified or a Complete version. It is advice and never stops the project. Only the Project Manager and Deputies see it.
+- With the guide on, the Project Manager gets a weekly notice of documents still to finish. Making the project Active without an approved charter and scope statement gives a warning and asks for a reason, unless they were skipped.
+- Existing projects have no guide until their Project Manager turns it on, in the project's Settings.
+
+BEFORE YOU UPDATE
+- Tell Project Managers, Owners and Sponsors about the changes above.
+- Check the sender address of Kainow's email. An ordinary one, such as kainow@example.org or Kainow <kainow@example.org>, works as before. A badly written one is now refused instead of repaired.
+- Have a successful backup less than 24 hours old, and at least 4 GB free on the server's disk above Kainow's safe level.
+- Choose a quiet time and keep the suggested 30 minutes. Kainow pauses changes, makes a backup, and is then unavailable until the new version has started and passed its checks.
+- No new setting is needed. The update adds to the database by itself.
+
+AFTER YOU UPDATE
+- Send yourself a sign-in code, to check that email still works.
+- Coming straight from rc.1 with Kainow's own HTTPS proxy: the updater does not replace the proxy, and the older one has known security weaknesses. In the Kainow folder on the server, run: docker compose --profile proxy up -d --build
+- Coming from rc.1 or rc.2? Read the notes of the releases in between too.
+
+ALSO CHANGED
+- The review page now opens for everyone who may read it. For a note without a meeting date, it did not open for Members.
+- A new AI connection is named after its model, and a saved one can be renamed.
+- Kainow now runs on Node.js 26. It comes with the update, so there is nothing to install. Several other libraries are updated too.
+
+KNOWN LIMITS
+- Finding repeats was tested with made-up AI answers, not yet with a real AI service. Read a group before you choose, and take out any proposal that is not a repeat.
+- The guide's checklist follows common good practice. It has not been checked against a published project management standard.
+- Docker has not yet fixed seven known weaknesses in Docker Compose, which the updater contains. Kainow runs it only as a command on the server and never offers it to the network.
+
+Every change in detail: https://github.com/NgohCH/sawitclean/blob/v0.1.0-rc.4/CHANGELOG.md
+
+## Details of 0.1.0-rc.4
+
+- **Project documents (D198, D205).** Every ordinary project has a **Documents** tab, under **More**: a charter, a scope statement, a closing report and six more. Each starts with its sections in place, with a hint and an example beside the text. Every version is kept, an Owner or Sponsor approves one, and it downloads as Word or PDF. A document can be Restricted to the project's leadership, or skipped with a reason.
+- **The PM guide (D198).** A checklist for the Project Manager, phase by phase, **Simplified** or **Complete**. It is advice: it never stops the project, and only the Project Manager and Deputies see it. Choose it when you create a project, or later under the project's Settings. Existing projects have no guide until their Project Manager turns it on.
+- **With the guide on (D200, D201):** a weekly notice to the Project Manager of documents still to finish; a warning, with a reason asked, when the project goes Active without an approved charter or scope statement; and a note on the Closing tab while the closing report is unfinished. Only the Project Manager and Deputies read in the History what was missing and why.
+- **Document templates (C142).** An Enterprise Administrator can change the sections, hints and examples each document starts from.
+- **The sample project** shows a finished charter and scope statement, and the guide (D202).
+- Migration 0073 (project documents and the PM guide). Nothing to set.
+- **Kainow now runs on Node.js 26** (26.15.1, was 22.23.4), the current long-term support version. It comes with the images, so a server needs nothing installed or set.
+- **Library updates**: TypeScript 7.1.2 (it only builds Kainow), Nodemailer 11.1.0, NestJS 12.7.6, the Anthropic SDK 1.25.0, docx 9.21.0, mammoth 1.13.1, marked 18.4.4 and Vite 8.4.6. Nodemailer 11 refuses badly written email addresses instead of repairing them; an ordinary `EMAIL_FROM`, such as `kainow@example.org` or `Kainow <kainow@example.org>`, works as before. The accessibility check's `ws` library has its security fix. Nothing to set.
+- **The Project Manager may now accept AI proposals, in every project (D203).** Read this before you update. Until now only an Owner or a Sponsor could authorise or reject what the AI found in notes and discussions. After the update the Project Manager of every project, existing ones included, can do it too, until the project's Owner or a Sponsor turns it off: project **Settings**, **Approvals**, "The Project Manager may accept and reject AI proposals". People's own proposals, imported tasks and changes to approved work still need the Owner or a Sponsor. Where two approvals are needed, the Project Manager's counts as one. What the Project Manager accepted alone, or rejected, is marked so and is listed in the project's History; what they accepted can also be filtered on the Work tab. The project page now counts, for each person, the waiting proposals they may decide. Turning it off starts the approvals again on waiting AI proposals the Project Manager had approved; what is already accepted stays.
+- **AI proposals that say the same thing are grouped (D204).** The review screen shows repeats together: keep one, in its own words or in a combined wording the AI writes and you can edit, and the others are rejected in the same step. The one you keep still waits for review. Kainow looks for repeats by itself when a reading ends with 20 proposals or more, and **Look for repeats** does it on request. This is one more AI request, or a few for more than 300 proposals; it uses the AI allowance within the usual limits, counted for the person who asked, or for no one person when Kainow read a discussion or minutes by itself, and is estimated at about MYR 0.20 for 196 proposals. When the AI cannot be used, proposals are compared by their wording only, and the screen says so.
+- **Migrations 0071 and 0072** come with these two changes. Nothing to set.
+- **The review page opens for everyone who may read it.** When the note had no meeting date, the page did not open for people who cannot edit proposals, such as Members. Fixed.
+- **"Report a suspected secret" works on AI proposals.** In all releases so far it always failed there, so nothing was held. Until you update, report the note the proposal came from instead.
+- **Authorising never records a wording you have not seen.** When someone corrected a proposal after you opened the page, authorising it recorded the new wording without showing it. Kainow now refuses, and asks you to check the wording first.
+- **An AI connection is named after its model, and can be renamed (D199).** When you add a connection on a project's **AI** tab, the **Label** starts as the approved name of the model you choose. Type over it to use another name. **Rename** beside a saved connection changes its label later; it asks for a reason, and the label before and after is kept. Migration 0070 (one more kind of connection event). Nothing to set.
+
 ## 0.1.0-rc.3
 
 LOOK AND FEEL: ONLY SMALL CHANGES. Coming from rc.2, there is nothing new to learn before you approve this update.

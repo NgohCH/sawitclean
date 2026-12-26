@@ -19,10 +19,10 @@ const texts = (ctx: ProjectTabsContext) => projectTabs(ctx).map((t) => t.text);
 
 test('a Member with content access gets the tabs of spec 6.3 in order, without the AI or Assist review tabs', () => {
   assert.deepEqual(texts(member), [
-    'Overview', 'Discussion', 'Notes', 'Proposals', 'Work', 'Timeline', 'Resources', 'Outputs', 'People', 'Settings', 'Drafts', 'Feedback', 'History',
+    'Overview', 'Discussion', 'Notes', 'Proposals', 'Work', 'Timeline', 'Resources', 'Outputs', 'Documents', 'People', 'Settings', 'Drafts', 'Feedback', 'History',
   ]);
   assert.deepEqual(keys(member), [
-    'overview', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'resources', 'outputs', 'people', 'settings', 'drafts', 'feedback', 'history',
+    'overview', 'discussion', 'notes', 'proposals', 'work', 'timeline', 'resources', 'outputs', 'documents', 'people', 'settings', 'drafts', 'feedback', 'history',
   ]);
 });
 
@@ -32,7 +32,7 @@ test('a summary-only viewer gets no content tabs (the contentAllowed rule of tod
 
 test('a Project Manager also gets AI and Assist review; Deleted items only with inspectDeleted', () => {
   const pm = { ...member, roles: ['pm'], mayViewAi: true };
-  assert.deepEqual(keys(pm).slice(10), ['ai', 'drafts', 'review', 'feedback', 'history']);
+  assert.deepEqual(keys(pm).slice(11), ['ai', 'drafts', 'review', 'feedback', 'history']);
   assert.equal(projectTabs(pm).find((t) => t.key === 'review')?.text, 'Assist review');
   assert.ok(keys({ ...pm, inspectDeleted: true }).includes('deleted'));
   assert.ok(!keys(pm).includes('deleted'));
@@ -49,16 +49,16 @@ test('Closing shows only while closingNeeded, Deadline review only while deadlin
   assert.deepEqual(keys({ ...member, closingNeeded: true, deadlineReview: true }).slice(-2), ['closing', 'deadline-review']);
 });
 
-test('badges: Proposals when items wait (for those who review them), Work when tasks are overdue, none at zero', () => {
+test('badges: Proposals when items wait that this person may decide, Work when tasks are overdue, none at zero', () => {
   assert.ok(projectTabs(member).every((t) => t.badge === undefined));
   const tabs = projectTabs({ ...member, roles: ['owner'], waiting: 3, overdue: 2 });
   assert.deepEqual(tabs.find((t) => t.key === 'proposals')?.badge, { count: 3, meaning: 'review' });
   assert.deepEqual(tabs.find((t) => t.key === 'work')?.badge, { count: 2, meaning: 'overdue' });
   assert.equal(tabs.filter((t) => t.badge).length, 2);
-  assert.deepEqual(projectTabs({ ...member, roles: ['sponsor'], waiting: 3 }).find((t) => t.key === 'proposals')?.badge, { count: 3, meaning: 'review' });
-  // A Member or the Project Manager reads the proposals but does not review them: no "needs review" count for them.
-  for (const roles of [['member'], ['pm'], ['deputy_pm']]) {
-    assert.equal(projectTabs({ ...member, roles, waiting: 3 }).find((t) => t.key === 'proposals')?.badge, undefined, roles[0]);
+  // The server counts what each person may decide: the Project Manager's are the AI's, none once that is turned off.
+  for (const roles of [['sponsor'], ['pm']]) {
+    assert.deepEqual(projectTabs({ ...member, roles, waiting: 3 }).find((t) => t.key === 'proposals')?.badge, { count: 3, meaning: 'review' }, roles[0]);
+    assert.equal(projectTabs({ ...member, roles }).find((t) => t.key === 'proposals')?.badge, undefined, roles[0]);
   }
   const review = projectTabs({ ...member, deadlineReview: true, deadlineTasks: 4 }).find((t) => t.key === 'deadline-review');
   assert.deepEqual(review?.badge, { count: 4, meaning: 'review' });
@@ -136,8 +136,8 @@ test('History is a tab for everyone who may open the Overview, on ordinary proje
 
 test('an ordinary project with every tab: the main eight, the rest under More', () => {
   const { main, more } = split(everything);
-  assert.deepEqual(k(main), [...MAIN_TAB_KEYS]);
-  assert.deepEqual(k(more), ['resources', 'outputs', 'ai', 'drafts', 'review', 'feedback', 'history', 'deleted', 'closing']);
+  assert.deepEqual(k(main), MAIN_TAB_KEYS.filter((t) => t !== 'guide'), 'the PM guide only where it is on');
+  assert.deepEqual(k(more), ['resources', 'outputs', 'documents', 'ai', 'drafts', 'review', 'feedback', 'history', 'deleted', 'closing']);
 });
 
 test('a person without content access: Overview, People, Settings; Resources and History under More', () => {

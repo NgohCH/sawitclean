@@ -6,10 +6,10 @@ import type { Meaning } from './meanings.ts';
 
 export interface CountLook { label: string; meaning?: Meaning; word?: string }
 
-/** Proposals waiting in the project: the viewer's to authorise only when they are an Owner or Sponsor (D7). */
-export function waitingCount(waiting: number, canAuthorise: boolean): CountLook {
-  if (!canAuthorise) return { label: 'Proposals waiting for the Owner or Sponsor' };
-  return waiting > 0 ? { label: 'Waiting for your authorisation', meaning: 'review', word: 'Needs review' } : { label: 'Waiting for your authorisation' };
+/** Proposals waiting in the project: those the viewer may decide (as the server counts them), or all of them when there are none. */
+export function waitingCount({ waiting, mayDecide }: { waiting: number; mayDecide: number }): CountLook & { value: string } {
+  if (mayDecide === 0) return { label: 'Proposals waiting for authorisation', value: String(waiting) };
+  return { label: 'Waiting for your authorisation', value: String(mayDecide), meaning: 'review', word: 'Needs review' };
 }
 
 /** The project's labels, each with its scope in the words. */

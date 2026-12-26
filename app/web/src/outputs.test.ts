@@ -73,6 +73,7 @@ test('the export path carries the kind and only the filters that are set', () =>
 
 test('an output approval shows that approving does not approve the commitments it mentions', () => {
   assert.equal(APPROVAL_NOTICE, 'Approving this document does not approve the commitments it mentions.');
+  assert.equal(approvalNoticeFor({ kind: 'approve_document' }), APPROVAL_NOTICE);
   assert.equal(approvalNoticeFor({ kind: 'approve_output' }), 'Approving this document does not approve the commitments it mentions.');
   assert.equal(approvalNoticeFor({ kind: 'approve_output', notice: APPROVAL_NOTICE }), APPROVAL_NOTICE);
   assert.equal(approvalNoticeFor({ kind: 'amend_task' }), null);

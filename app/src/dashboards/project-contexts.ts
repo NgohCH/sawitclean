@@ -24,11 +24,11 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
   const projects = (
     await pool.query(
       `SELECT p.id, p.name, p.status, to_char(p.created_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "createdOn", p.is_parent AS "isParent",
-              p.parent_id AS "parentId", d.name AS "owningDepartment"
+              p.parent_id AS "parentId", p.pm_reviews_ai AS "pmReviewsAi", d.name AS "owningDepartment"
          FROM projects p JOIN departments d ON d.id = p.owning_department_id WHERE p.id = ANY($1::uuid[])`,
       [ids],
     )
-  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; isParent: boolean; parentId: string | null; owningDepartment: string }>;
+  ).rows as Array<{ id: string; name: string; status: ProjectStatus; createdOn: string; isParent: boolean; parentId: string | null; pmReviewsAi: boolean; owningDepartment: string }>;
   const members = groupBy(
     (
       await pool.query(
@@ -70,6 +70,7 @@ export async function loadProjectContexts(pool: Pool | PoolClient, user: AuthUse
       user,
       today,
       parentId: p.parentId,
+      pmReviewsAi: p.pmReviewsAi,
       subProjectRows: subProjectRows.get(p.id) ?? [],
     });
     out.set(p.id, { ctx, name: p.name, owningDepartment: p.owningDepartment });

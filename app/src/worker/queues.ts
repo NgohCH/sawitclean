@@ -26,6 +26,8 @@ export const QUEUES = {
   seriesDaily: 'series.daily',
   /** The daily contract run at 08:45 UTC+8 (D167): status changes, reminders and the "Contracts" emails. */
   contractsDaily: 'contracts.daily',
+  /** The daily look, at 09:00 UTC+8, for the week's reminder of unfinished project documents (guided mode). */
+  documentsDaily: 'documents.daily',
 } as const;
 
 export const BOSS_SCHEMA = 'pgboss';
@@ -77,7 +79,8 @@ export async function startQueues(
     if (
       name === QUEUES.sweep || name === QUEUES.email || name === QUEUES.quarantine ||
       name === QUEUES.storage || name === QUEUES.storageOutbox || name === QUEUES.storageDaily || name === QUEUES.releaseCheck ||
-      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily || name === QUEUES.contractsDaily
+      name === QUEUES.sharedItems || name === QUEUES.sharedItemsOutbox || name === QUEUES.seriesDaily || name === QUEUES.contractsDaily ||
+      name === QUEUES.documentsDaily
     ) await boss.createQueue(name, { policy: 'stately', notify: true });
     else await boss.createQueue(name, { notify: true });
     // A queue made before notify existed keeps its settings at createQueue: turn it on (a NOTIFY is only a wake-up

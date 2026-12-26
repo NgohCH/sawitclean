@@ -2,7 +2,7 @@
 
 *For Owners and Sponsors. About ten minutes to read.*
 
-The Owner and the Sponsors hold the project's authority. Only you can turn a proposal into an authorised record, approve a change to approved work, accept a risk, or close the project. A project has at most one Owner and may have several Sponsors; for approving, they have the same powers.
+The Owner and the Sponsors hold the project's authority. You authorise proposals. The Project Manager can also accept what the AI proposes, unless you turn that off. Only you can authorise what people propose, approve a change to approved work, accept a risk, or close the project. A project has at most one Owner and may have several Sponsors; for approving, they have the same powers.
 
 If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as the Owner: authorise a proposal, approve new dates and approve an output. Nothing you do there is real.
 
@@ -23,11 +23,17 @@ When the Project Manager has run the AI on a set of notes, open the review from 
 3. Read the quote. Does the proposal say what the notes say? Is it really a task, or is it a decision?
 4. If it is wrong, choose **Edit/Correct this** to fix its type, wording, owner or due date (a change of type needs a reason). If it should not exist, choose **Reject**.
 
+When Kainow found the same thing more than once, it shows the proposals as one group. Choose the one to keep and reject the others in one step. See [Repeats](08-proposals-and-authorising.md#repeats).
+
 Keys: **j** and **k** move between proposals; **a** opens the Authorise form; **r** opens the reject form, where a reason is optional.
 
 > **Kainow says:** "This quote is not in the notes. The model may have made it up, so it cannot be approved."\
 > **Why:** every proposal must point at words that are really in the notes.\
 > **What to do:** reject it, or propose the work yourself if it is real.
+
+**The Project Manager can do this too.** In every project the Project Manager may accept, edit and reject AI proposals. What they accept without you is marked **Accepted by the Project Manager**. To see it, open the **Work** tab and choose **Accepted by the Project Manager** in the **Show** box, or look at the project's **History** tab. You get no message for each one.
+
+If you want to decide yourself, open the project's **Settings** tab, then **Approvals**. Untick **The Project Manager may accept and reject AI proposals**, give a reason and choose **Save**. See [Project settings](18-project-settings.md#approvals).
 
 ## 3. Authorise
 
@@ -41,9 +47,9 @@ For a **question**, choose who needs the answer; for a **risk**, its **Severity*
 
 Choose **Authorise**. The record appears on the project's **Work** tab, linked to its proposal and its source.
 
-> **Kainow says:** "Waiting for 1 more approval. Another Owner or Sponsor can approve it from this proposal."\
+> **Kainow says:** "Waiting for 1 more approval. Another Owner or Sponsor can approve it from this proposal." (For an AI proposal it may say "The Project Manager or another Owner or Sponsor can approve it from this proposal.")\
 > **Why:** your project needs more than one approval (one is the default; an Administrator can require two or three). Each approval must come from a different person.\
-> **Who can help:** another Owner or Sponsor of the project.
+> **Who can help:** another Owner or Sponsor of the project. For an AI proposal, the Project Manager's approval counts as one.
 
 > **Kainow says:** "The project is missing a required role, so proposals cannot be approved until it is repaired."\
 > **Why:** an Active project needs a Project Manager, a Member who is not the Project Manager, and an Owner or Sponsor. One of them is missing, for example because someone's access expired.\
@@ -69,11 +75,13 @@ When someone uses **Propose a change**, **Add subtask** or **Propose cancellatio
 - When a paused project restarts, each unfinished task stays frozen (**Deadline review required**) until it has a new due date: the Project Manager or a Deputy proposes the dates, and you approve them. "Review a deadline" in your **Reviews** opens the project's **Deadline review** tab, where you can approve each date or choose **Approve all**.
 - Closing is yours: choose **Close** on the Overview. Every unfinished task, open question and open risk needs a decision first (cancel or keep; resolve or leave; hand over or accept). Choose the outcome: **Delivered** (nothing left outstanding), **Partially Delivered** or **Abandoned**. You may allow the Project Manager to prepare and close the project for you.
 
-## What only you can do
+## What you can do as Owner or Sponsor
 
 | Action | Owner or Sponsor |
 | --- | --- |
-| Authorise or reject proposals | Yes |
+| Authorise or reject what people propose, and imported tasks | Yes |
+| Authorise or reject what the AI proposes | Yes (the Project Manager too, unless you turn that off) |
+| Decide whether the Project Manager may accept AI proposals | Yes |
 | Approve or reject changes, new due dates, reschedules | Yes |
 | Accept a risk, approve its resolution | Yes |
 | Replace or withdraw a decision | Yes |

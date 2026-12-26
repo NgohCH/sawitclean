@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { type ManageAction, historyRows, manageActions, showDelegationLine } from './manage.ts';
+import { HISTORY_KINDS, type ManageAction, historyRows, manageActions, missingDocumentsWarning, showDelegationLine } from './manage.ts';
 import { type ProjectRole, type ProjectStatus, transitionsFor } from './projects.ts';
 import type { HistoryLine } from './history.ts';
 
@@ -147,4 +148,44 @@ test('a plain Member, or no delegation, gets no delegation line', () => {
 
 test('historyRows of nothing is empty', () => {
   assert.deepEqual(historyRows({ stages: [], statusChanges: [], deletions: [] }), []);
+});
+
+test('what a guided project is warned about before it goes Active', () => {
+  assert.equal(missingDocumentsWarning([]), null);
+  assert.equal(missingDocumentsWarning(['scope']), 'This project has no approved scope statement. People may start work without agreeing what is included.');
+  assert.equal(missingDocumentsWarning(['charter']), 'This project has no approved charter. People may start work without agreeing why, or who decides.');
+  assert.equal(missingDocumentsWarning(['charter', 'scope']), 'This project has no approved charter or scope statement. People may start work without agreeing why, or what is included.');
+});
+
+test('historyRows tells what was missing when a project went Active, and a skipped or brought back document', () => {
+  const at = '2026-11-02T00:00:00Z';
+  const went = (missingDocuments?: Array<'charter' | 'scope'>) => historyRows({ stages: [], deletions: [], statusChanges: [{ ...change('planned', 'active', at, 'Urgent'), missingDocuments }] })[0].what;
+  assert.equal(went(), 'Planned → Active');
+  assert.equal(went([]), 'Planned → Active');
+  assert.equal(went(['charter']), 'Planned → Active, without an approved charter');
+  assert.equal(went(['charter', 'scope']), 'Planned → Active, without an approved charter or scope statement');
+  const event = (kind: string, key: string, reason: string | null) => historyRows({ stages: [], statusChanges: [], deletions: [], events: [{ id: 'e1', kind, at, detail: { key }, reason, actor: 'Mei Lin' }] })[0];
+  assert.deepEqual([event('document_skipped', 'charter', 'In the contract').kind, event('document_skipped', 'charter', 'In the contract').what], ['Document', 'Skipped the charter: In the contract']);
+  assert.equal(event('document_brought_back', 'scope', null).what, 'Brought back the scope statement');
+});
+
+test('historyRows shows what the Project Manager decided about AI proposals, as Proposal', () => {
+  const event = (kind: string, detail: Record<string, unknown>, reason: string | null = null) => ({ id: kind, kind, at: '2026-11-02T00:00:00Z', detail, reason, actor: 'Mei Lin' });
+  const rows = historyRows({ stages: [], statusChanges: [], deletions: [], events: [
+    event('proposal_accepted_by_pm', { type: 'task', text: 'Order the pipes' }),
+    event('proposal_rejected_by_pm', { type: 'action', text: 'Hire a crane' }, 'Already covered'),
+    event('proposal_accepted_by_pm', { type: 'shared_item' }),
+  ] });
+  assert.deepEqual(rows.map((r) => [r.kind, r.what, r.who, r.details]), [
+    ['Proposal', 'Accepted by the Project Manager: Task, “Order the pipes”', 'Mei Lin', ''],
+    ['Proposal', 'Rejected by the Project Manager: Task, “Hire a crane”', 'Mei Lin', 'Already covered'],
+    ['Proposal', 'Accepted by the Project Manager: Shared item', 'Mei Lin', ''],
+  ]);
+  assert.ok(HISTORY_KINDS.includes('Proposal'));
+});
+
+test('the History tab says so when its events could not be read', () => {
+  const src = readFileSync(new URL('./views/ProjectHistory.tsx', import.meta.url), 'utf8');
+  assert.match(src, /setEventsError\(e instanceof ApiError/);
+  assert.match(src, /\{eventsError && <Notice tone="error">\{eventsError\}<\/Notice>\}/);
 });

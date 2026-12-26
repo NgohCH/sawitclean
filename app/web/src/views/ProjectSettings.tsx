@@ -7,7 +7,7 @@ import type { FinanceSettingsView } from '../finance.ts';
 import { plural } from '../format.ts';
 import { EXPORT_ROLE_LABEL, effectiveSourceLabel, formatLabel } from '../outputs.ts';
 import { authorityText } from '../resourceScreens.ts';
-import { type GlanceRow, YOURS, digestSource, projectGlanceRows } from '../projectSettings.ts';
+import { type GlanceRow, YOURS, approvalRows, digestSource, projectGlanceRows } from '../projectSettings.ts';
 import { leadDaysText } from '../settings.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { SettingsPage, type SettingsPageItem } from '../ui/SettingsPage.tsx';
@@ -22,6 +22,8 @@ import { Holidays } from './Holidays.tsx';
 import { type Group, NOT_ALLOWED, NOT_EDITOR, NotificationSettingsForm, type ProjectView, SOURCE_TEXT, dayList, digestText, noticeRows } from './NotificationSettings.tsx';
 import { useRefreshCalendar } from './ProjectCalendar.tsx';
 import { InlineForm } from './ContractForms.tsx';
+import { modeWord } from '../guide.ts';
+import { GuideModeForm } from './GuideModeForm.tsx';
 import { ProjectFinanceSettings } from './ProjectFinanceSettings.tsx';
 import { StagesEditor, StagesSummary, stagesEditable } from './ProjectStages.tsx';
 import { ProjectOutputSettings, useOutputPolicy, who as outputWho } from './ProjectOutputSettings.tsx';
@@ -171,9 +173,10 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     rows.push({ key: 'contract', setting: 'Contract management', value: contract.required ? 'Required' : 'Not required', source: 'Set for this project', who: contract.mayEdit ? YOURS : 'The Project Manager or a Deputy changes it.' });
   }
 
+  const approvalSettings = approvals.policy && { ...approvals.policy, own: approvals.policy.own !== null };
   const allRows = projectGlanceRows({
     existing: rows,
-    approvals: approvals.policy ? { effective: approvals.policy.effective, own: approvals.policy.own !== null, mayEdit: approvals.policy.mayEdit } : null,
+    approvals: approvalSettings,
     department: project.isAdmin ? { name: project.owningDepartment.name, mayEdit: true } : null,
     recordDeletion: showsDeletion ? { delegated: Boolean(project.recordDeletionDelegation), mayEdit: mayDelegate } : null,
   });
@@ -298,12 +301,23 @@ export function ProjectSettings({ project, reload, act, showFinance = false }: {
     });
   }
 
+  // The PM guide: sent only to those it is for, and changed only by the Project Manager of an open project.
+  if (project.guide !== undefined && roles.includes('pm') && ['draft', 'planned', 'active'].includes(project.status) && !project.isParent && !project.parent) {
+    items.push({
+      key: 'guide',
+      title: 'PM guide',
+      rows: [{ key: 'guide', label: 'PM guide', value: modeWord(project.guide?.mode ?? null) }],
+      current: <p className="meta">A checklist for the Project Manager, phase by phase. Only the Project Manager and Deputies see it.</p>,
+      form: (close, saved) => <GuideModeForm projectId={projectId} mode={project.guide?.mode ?? null} onDone={(_mode, words) => { reload(); saved(words); }} onCancel={close} />,
+    });
+  }
+
   // The settings that used to sit at the end of the Overview, with the same people seeing them as before.
   items.push({
     key: 'approvals',
     title: 'Approvals',
-    readOnly: !approvals.policy?.mayEdit,
-    rows: approvals.policy ? [{ key: 'approvals', label: 'Approvals needed in this project', value: `${approvals.policy.effective}${approvals.policy.own === null ? ', from the organisation' : ''}` }] : undefined,
+    readOnly: !approvals.policy?.mayEdit && !approvals.policy?.mayEditPmReview,
+    rows: approvalSettings ? approvalRows(approvalSettings) : undefined,
     current: <ProjectApprovalsCurrent state={approvals} />,
     form: (close) => <ProjectApprovalsForm state={approvals} onDone={close} />,
   });

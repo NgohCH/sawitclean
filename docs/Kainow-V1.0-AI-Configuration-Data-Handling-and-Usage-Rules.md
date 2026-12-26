@@ -74,6 +74,7 @@ Credential storage, rotation and revocation mechanisms require a separate techni
 - Owners and dates remain empty when unsupported by the source.
 - Preserve the selected source version and supporting quotes for source-based proposals.
 - A new model response does not silently replace an earlier authorised commitment.
+- Comparing proposals to find repeats is an AI request of its own. It sends the proposals only (type, wording, owner, due date and the event waited on), never the source text or its quotes, and runs within the same limits (D204).
 
 ## 7. Output validation and human review
 

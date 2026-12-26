@@ -84,6 +84,9 @@ export const SETUP_STEPS: readonly { step: SetupStep; name: string }[] = [
   { step: 4, name: 'Review' },
 ];
 
+/** Where Finish setup goes: a guided project's own guide, else its Overview. */
+export const afterSetupHref = (p: { id: string; guide?: unknown }): string => `#/projects/${p.id}${p.guide ? '/guide' : ''}`;
+
 export const setupHref = (projectId: string, step: SetupStep): string => `#/projects/${projectId}/setup?step=${step}`;
 
 const OPEN: readonly ProjectStatus[] = ['draft', 'planned', 'active'];

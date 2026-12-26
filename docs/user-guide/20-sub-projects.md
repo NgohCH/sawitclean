@@ -1,6 +1,6 @@
 # Parent projects and sub-projects
 
-*The parent's leadership (its Project Manager, Deputies, Owner and Sponsors) reads and runs the parent. Only the parent's Project Manager creates sub-projects and marks their leads. The Owner or a Sponsor authorises shared items. A sub-project's Members read the parent's announcements and shared items, and nothing else of it.*
+*The parent's leadership (its Project Manager, Deputies, Owner and Sponsors) reads and runs the parent. Only the parent's Project Manager creates sub-projects and marks their leads. The Owner or a Sponsor authorises shared items; the Project Manager can too when the AI proposed them, unless the Owner or a Sponsor turned that off. A sub-project's Members read the parent's announcements and shared items, and nothing else of it.*
 
 ## What this is for
 
@@ -106,9 +106,9 @@ With no lead, the parent's Project Manager stands in, and the Lead column reads 
 
 **Propose a shared item**: the parent's leadership, while the parent is Draft, Planned or Active. Give **What is to be done**, and optionally a description, a planned start and **Due (optional)**: "The Owner or Sponsor sets the due date when authorising it." Choose **Propose**.
 
-The AI can also propose shared items from the announcements. They wait under **Proposals from AI** and become shared items only once an Owner or Sponsor authorises them.
+The AI can also propose shared items from the announcements. They wait under **Proposals from AI** and become shared items only once they are authorised. The parent's Owner, a Sponsor or the Project Manager opens the review from there and authorises them in it. (The Project Manager cannot when the Owner or a Sponsor turned that off.)
 
-Proposals wait under **Waiting for authorisation**. While the parent is Planned or Active, the Owner or a Sponsor chooses:
+What people propose waits under **Waiting for authorisation**. While the parent is Planned or Active, the Owner or a Sponsor chooses:
 
 - **Authorise**: check the description and planned start, give the **Due date** (required) and, if the project has stages, a **Stage**. "No assignee here: each sub-project's lead or Project Manager gives its copy one." Kainow answers "Authorised. It is being shared with every Planned and Active sub-project.", or, when the project needs more than one approval, says another Owner or Sponsor can approve it there.
 - **Reject**, with a **Reason**.

@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { todayUtc8 } from '../changes.ts';
-import { MILESTONE_PREFIX, TASK_FILTERS, type TaskFilter, filterTasks, readTaskFilter } from '../milestones.ts';
+import { MILESTONE_PREFIX, type TaskFilter, filterTasks, readTaskFilter, recordsShown, taskFilterInForce, taskFiltersOffered } from '../milestones.ts';
 import { parseRoute } from '../route.ts';
 import { type Prefs, type Views, shownViews } from '../prefs.ts';
 import { boardTasks, byAssignee, byStatus } from '../ui/board.ts';
@@ -14,6 +14,7 @@ import { type EvidenceSource, evidenceView } from '../discussion.ts';
 import { formatWhen } from '../format.ts';
 import { dayLabel } from '../dashboard.ts';
 import {
+  ACCEPTED_BY_PM,
   DECISION_STATUS_LABEL,
   QUESTION_STATUS_LABEL,
   QUESTION_STATUS_MEANING,
@@ -114,6 +115,8 @@ export interface TaskView {
   followedBy: { id: string | null; title: string } | null;
   reviewFlags: ReviewFlag[];
   proposal?: ProposalRef | null;
+  /** The Project Manager accepted the AI proposal it was made from. */
+  acceptedByPm?: boolean;
   /** A copy of a parent's shared item that has no assignee yet: it cannot be started. */
   notAssigned?: boolean;
   /** The parent's shared item this task copies, or null for the sub-project's own task. */
@@ -138,6 +141,8 @@ interface QuestionView {
   mayAct: QuestionAction[];
   reviewFlags: ReviewFlag[];
   proposal?: ProposalRef | null;
+  /** The Project Manager accepted the AI proposal it was made from. */
+  acceptedByPm?: boolean;
 }
 interface RiskView {
   id: string;
@@ -154,6 +159,8 @@ interface RiskView {
   handedOverFrom: { projectId: string; name: string } | null;
   reviewFlags: ReviewFlag[];
   proposal?: ProposalRef | null;
+  /** The Project Manager accepted the AI proposal it was made from. */
+  acceptedByPm?: boolean;
 }
 interface DecisionView {
   id: string;
@@ -169,6 +176,8 @@ interface DecisionView {
   changeWaiting: boolean;
   mayAct: Array<'supersede' | 'withdraw'>;
   proposal?: ProposalRef | null;
+  /** The Project Manager accepted the AI proposal it was made from. */
+  acceptedByPm?: boolean;
 }
 export interface Records {
   tasks: TaskView[];
@@ -243,13 +252,14 @@ export function Work({
   // that only the list shows opens the list until the person chooses.
   const [localViews, setLocalViews] = useState<Partial<Views>>({});
   const views = shownViews(prefs, prefsReady, localViews);
-  // The tasks shown: all, milestones only, or missed milestones; an address may name one (`?filter=missed-milestones`).
-  const [taskFilter, setTaskFilter] = useState<TaskFilter>(() => readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
+  // The tasks shown: all, milestones only, missed milestones, or what the Project Manager accepted (every kind of record); an address may name one (`?filter=missed-milestones`).
+  const [chosenFilter, setTaskFilter] = useState<TaskFilter>(() => readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
   useEffect(() => {
     const on = () => setTaskFilter(readTaskFilter(parseRoute(window.location.hash).query.get('filter')));
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  const taskFilter = records ? taskFilterInForce(chosenFilter, records) : chosenFilter;
   const [leftAddress, setLeftAddress] = useState<string | undefined>(undefined);
   const today = todayUtc8();
   const tasks = records ? filterTasks(withProject(records.tasks, projectId, projectName), taskFilter, today, meId) : [];
@@ -468,7 +478,7 @@ export function Work({
         </span>
       ),
     },
-    { key: 'authorised', header: 'Authorised', sortValue: (d) => d.authorisedAt, cell: (d) => <><PersonName person={markOfField(d, 'authorisedBy')} />, {formatWhen(d.authorisedAt)}</> },
+    { key: 'authorised', header: 'Authorised', sortValue: (d) => d.authorisedAt, cell: (d) => <><PersonName person={markOfField(d, 'authorisedBy')} />, {formatWhen(d.authorisedAt)}{d.acceptedByPm && <span className="meta work-parent">{ACCEPTED_BY_PM}</span>}</> },
     {
       key: 'details',
       header: 'Details and actions',
@@ -489,6 +499,12 @@ export function Work({
       cell: (r) => <RiskDetails projectId={projectId} r={r} people={people} act={act} canClear={canClear} mayDelete={mayDelete} onChanged={changed} />,
     },
   ];
+  const questions = recordsShown(records.questions, taskFilter);
+  const decisions = recordsShown(records.decisions, taskFilter);
+  const risks = recordsShown(records.risks, taskFilter);
+  const filters = taskFiltersOffered(records);
+  // The filter stands in the Tasks box; the other lists say so while it narrows them too.
+  const narrowed = taskFilter === 'accepted-by-pm' && <p className="meta">Only those accepted by the Project Manager are shown, as chosen under Tasks.</p>;
   const itemId = (row: { id: string }) => `item-${row.id}`;
 
   return (
@@ -538,22 +554,24 @@ export function Work({
         </div>
         <ImportEntry projectId={projectId} roles={roles} />
         <ExportControls projectId={projectId} kind="tasks" policy={policy} onSaved={exported} />
-        {records.tasks.length > 0 && (
+        {(records.tasks.length > 0 || filters.some((f) => f.value === 'accepted-by-pm')) && (
           <div className="table-filters work-view">
-            <label>
-              View
-              <select value={view} disabled={!prefsReady && !prefsFailed} onChange={(e) => choose({ work: e.target.value === 'list' ? 'list' : 'board' })}>
-                <option value="board">Board</option>
-                <option value="list">List</option>
-              </select>
-            </label>
+            {records.tasks.length > 0 && (
+              <label>
+                View
+                <select value={view} disabled={!prefsReady && !prefsFailed} onChange={(e) => choose({ work: e.target.value === 'list' ? 'list' : 'board' })}>
+                  <option value="board">Board</option>
+                  <option value="list">List</option>
+                </select>
+              </label>
+            )}
             <label>
               Show
               <select value={taskFilter} onChange={(e) => setTaskFilter(readTaskFilter(e.target.value))}>
-                {TASK_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                {filters.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
               </select>
             </label>
-            {view === 'board' && (
+            {view === 'board' && records.tasks.length > 0 && (
               <label>
                 Columns
                 <select value={views.workBy} disabled={!prefsReady && !prefsFailed} onChange={(e) => choose({ workBy: e.target.value === 'assignee' ? 'assignee' : 'status' })}>
@@ -640,28 +658,31 @@ export function Work({
       <Box labelledBy="questions-heading">
         <h2 id="questions-heading" className="box-title">Questions</h2>
         <ExportControls projectId={projectId} kind="questions" policy={policy} onSaved={exported} />
+        {records.questions.length > 0 && narrowed}
         {records.questions.length === 0 ? (
           <Empty>No questions yet.</Empty>
         ) : (
-          <DataTable caption="Questions" captionHidden columns={questionColumns} rows={records.questions} rowKey={(q) => q.id} rowId={itemId} empty="No questions yet." />
+          <DataTable caption="Questions" captionHidden columns={questionColumns} rows={questions} rowKey={(q) => q.id} rowId={itemId} empty="No question matches this filter." />
         )}
       </Box>
       <Box labelledBy="decisions-heading">
         <h2 id="decisions-heading" className="box-title">Decisions</h2>
         <ExportControls projectId={projectId} kind="decisions" policy={policy} onSaved={exported} />
+        {records.decisions.length > 0 && narrowed}
         {records.decisions.length === 0 ? (
           <Empty>No decisions yet.</Empty>
         ) : (
-          <DataTable caption="Decisions" captionHidden columns={decisionColumns} rows={records.decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decisions yet." />
+          <DataTable caption="Decisions" captionHidden columns={decisionColumns} rows={decisions} rowKey={(d) => d.id} rowId={itemId} empty="No decision matches this filter." />
         )}
       </Box>
       <Box labelledBy="risks-heading">
         <h2 id="risks-heading" className="box-title">Risks</h2>
         <ExportControls projectId={projectId} kind="risks" policy={policy} onSaved={exported} />
+        {records.risks.length > 0 && narrowed}
         {records.risks.length === 0 ? (
           <Empty>No risks yet.</Empty>
         ) : (
-          <DataTable caption="Risks" captionHidden columns={riskColumns} rows={records.risks} rowKey={(r) => r.id} rowId={itemId} empty="No risks yet." />
+          <DataTable caption="Risks" captionHidden columns={riskColumns} rows={risks} rowKey={(r) => r.id} rowId={itemId} empty="No risk matches this filter." />
         )}
       </Box>
     </>
@@ -775,6 +796,7 @@ function TaskDetails(props: TaskActionsProps) {
         </p>
       )}
       {t.source && <Evidence source={t.source} projectId={projectId} />}
+      {t.acceptedByPm && <p className="meta">{ACCEPTED_BY_PM}</p>}
       <ProposalLink proposal={t.proposal} projectId={projectId} title={t.title} />
       <TaskActions {...props} withHistory />
     </div>
@@ -1056,6 +1078,7 @@ function QuestionDetails({ projectId, q, act, canClear, mayDelete, onChanged }: 
   const [value, setValue] = useState('');
   return (
     <div className="work-details">
+      {q.acceptedByPm && <p className="meta">{ACCEPTED_BY_PM}</p>}
       <ProposalLink proposal={q.proposal} projectId={projectId} title={q.text} />
       <QuarantineBar projectId={projectId} kind="question" id={q.id} label={`question “${q.text}”`} quarantineLabel={q.quarantineLabel} onReported={() => onChanged('Reported. The question is held while the text is removed.')} />
       <Flags flags={q.reviewFlags} canClear={canClear} />
@@ -1123,6 +1146,7 @@ function RiskDetails({ projectId, r, people, act, canClear, mayDelete, onChanged
   return (
     <div className="work-details">
       {notes.length > 0 && <p className="meta">{notes.join(' · ')}</p>}
+      {r.acceptedByPm && <p className="meta">{ACCEPTED_BY_PM}</p>}
       <ProposalLink proposal={r.proposal} projectId={projectId} title={r.description} />
       <Flags flags={r.reviewFlags} canClear={canClear} />
       <QuarantineBar projectId={projectId} kind="risk" id={r.id} label={`risk “${r.description}”`} quarantineLabel={r.quarantineLabel} onReported={() => onChanged('Reported. The risk is held while the text is removed.')} />

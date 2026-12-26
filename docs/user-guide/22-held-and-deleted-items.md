@@ -117,7 +117,7 @@ Before restoring, Kainow shows "These people will be able to see it again", or "
 
 ### Letting the Project Manager delete records
 
-By default "Only an Owner or Sponsor may delete and restore tasks, decisions, questions and risks." On the project's **Overview**, the **Record deletion** box lets them change this:
+By default "Only an Owner or Sponsor may delete and restore tasks, decisions, questions and risks." On the project's **Settings** tab, the **Record deletion** box lets them change this:
 
 - **Allow the Project Manager to delete records**, with a reason. "It applies to the current Project Manager and ends by itself if the Project Manager changes. Each Owner and Sponsor gets a notice whenever it is used."
 - **Take back record deletion**. "Any Owner or Sponsor may do this."

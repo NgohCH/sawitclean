@@ -31,6 +31,7 @@ test('the facts come in the order of the panel, empty ones dropped', () => {
   assert.deepEqual(terms(full, extra), [
     'What it means', 'Assignee', 'Due', 'Planned start', 'Starts after', 'Forecast finish', 'Slack', 'Estimate', 'Authorised by', 'Series',
   ]);
+  assert.equal(value(full, 'Authorised by', extra), 'Hana Lim, 1 Dec 2026');
   assert.deepEqual(terms(base), ['What it means', 'Assignee', 'Due']);
   assert.equal(value(full, 'Forecast finish', extra), `${dayLabel('2026-12-09')} (1 working day late)`);
   assert.equal(value(full, 'Planned start', extra), dayLabel('2026-12-01'));
@@ -40,4 +41,10 @@ test('an unassigned task says so, and Due is only the date (the Overdue label sh
   assert.equal(value({ ...base, notAssigned: true, assignee: { id: null, displayName: 'Not assigned' } } as TaskView, 'Assignee'), 'Not assigned');
   assert.equal(value({ ...base, dueOn: '2026-12-01' }, 'Due'), dayLabel('2026-12-01'));
   assert.equal(value({ ...base, dueOn: '2026-12-01', status: 'completed' }, 'Due'), dayLabel('2026-12-01'));
+});
+
+test('a task the Project Manager accepted says so in words, next to who authorised it', () => {
+  const extra = { authorisedBy: 'Mei Lin, 1 Dec 2026' };
+  assert.equal(value({ ...base, acceptedByPm: true }, 'Authorised by', extra), 'Mei Lin, 1 Dec 2026 · Accepted by the Project Manager');
+  assert.equal(value({ ...base, acceptedByPm: false }, 'Authorised by', extra), 'Mei Lin, 1 Dec 2026');
 });

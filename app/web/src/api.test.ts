@@ -37,6 +37,14 @@ function restartEnv(healthAnswers: Health[]) {
   return env;
 }
 
+test('a download gives the file and its name, or throws the refusal in the server\'s words', async () => {
+  globalThis.fetch = (async () => new Response('text', { headers: { 'Content-Disposition': 'attachment; filename="Harbour survey Charter v2.pdf"' } })) as typeof fetch;
+  const f = await api.file('/x', 'charter.pdf');
+  assert.deepEqual([await f.blob.text(), f.name], ['text', 'Harbour survey Charter v2.pdf']);
+  globalThis.fetch = (async () => json({ message: 'Exports are off for this project.' }, 403)) as typeof fetch;
+  await assert.rejects(api.file('/x', 'charter.pdf'), (e) => e instanceof ApiError && e.status === 403 && e.message === 'Exports are off for this project.');
+});
+
 async function runNextTimer(env: ReturnType<typeof restartEnv>) {
   const next = env.timers.shift();
   assert.ok(next, 'a retry is scheduled');

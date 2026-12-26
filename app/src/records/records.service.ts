@@ -6,7 +6,7 @@ import { writeAudit } from '../audit/audit';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
 import { outsideForNewAccount } from '../people/outside';
 import { UUID, uuidv7 } from '../common/uuid7';
-import { type RequestView, ChangesService } from '../changes/changes.service';
+import { type RequestView, type SeenProposal, ChangesService } from '../changes/changes.service';
 import { AlreadyAuthorised, authoriseProposalHandler } from '../changes/handlers';
 import { decisionHandlers } from '../changes/decision-handlers';
 import { lockPendingAuthorisation, rejectPendingAuthorisation } from '../changes/end-pending';
@@ -15,7 +15,7 @@ import { handoverHandler } from '../changes/handover-handler';
 import { taskHandlers } from '../changes/task-handlers';
 import { PG_POOL } from '../db/database.module';
 import { isCalendarDate, readDue } from '../extraction/due';
-import { ExtractionService } from '../extraction/extraction.service';
+import { ExtractionService, LATEST_EDIT } from '../extraction/extraction.service';
 import { type ProjectContext, ProjectAccess, canReadContent } from '../projects/access.service';
 import { audienceVisibleSql } from '../discussion/audience';
 import { AudienceService } from '../discussion/audience.service';
@@ -63,6 +63,9 @@ export const NOT_ASSIGNED = 'This shared task has no assignee yet. The sub-proje
 /** A record held in a cleaned case is under review; a record masked at once as a possible copy awaits its check (I3). */
 const UNDER_REVIEW_SQL = (alias: string, kind: 'task' | 'decision' | 'question' | 'risk') =>
   `CASE WHEN ${alias}.held_case_id IS NOT NULL THEN '${UNDER_REVIEW_TEXT}' WHEN ${possibleCopySql(kind, `${alias}.id`)} THEN '${POSSIBLE_COPY_TEXT}' END AS "quarantineLabel"`;
+/** Whether the Project Manager accepted the AI proposal `itemExpr` (null: the record came from none); never told of a held one. */
+const ACCEPTED_BY_PM_SQL = (itemExpr: string) =>
+  `EXISTS (SELECT 1 FROM extraction_items pmi WHERE pmi.id = ${itemExpr} AND pmi.reviewed_as = 'pm' AND ${notHeldSql('pmi')}) AS "acceptedByPm"`;
 const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 export type RecordKind = 'task' | 'decision' | 'question' | 'risk' | 'shared_item' | 'series';
@@ -202,6 +205,8 @@ async function nameRescheduleHistory(db: Pool, projectId: string, history: Array
   });
 }
 
+export const SHOWN_WORDING_CHANGED = 'This proposal was changed after you opened it. Check its wording, then authorise it again.';
+
 @Injectable()
 export class RecordsService {
   constructor(
@@ -267,18 +272,24 @@ export class RecordsService {
     return new Map(rows.map((r) => [r.proposal as string, { kind: r.kind, id: r.id }]));
   }
 
-  /** Authorise one extraction proposal: approve it and create its record, once (V1.0 proposals §7), through an authorise_proposal request. */
+  /**
+   * Authorise one extraction proposal: approve it and create its record, once (V1.0 proposals §7), through an authorise_proposal
+   * request. `body.editId`: the correction the page showed (null for none), refused when another is in force. Left out, it is not checked.
+   */
   async authoriseItem(user: AuthUser, runId: string, itemId: string, body: Record<string, unknown>): Promise<Authorised> {
     if (!UUID.test(itemId)) throw new NotFoundException();
     const projectId = await this.access.projectOfRun(runId);
-    const item = (await this.pool.query(`SELECT run_id, source_version_id AS "versionId", held_case_id AS "heldCaseId" FROM extraction_items WHERE id = $1`, [itemId])).rows[0];
+    const item = (await this.pool.query(`SELECT i.run_id, i.source_version_id AS "versionId", i.held_case_id AS "heldCaseId", i.review_status AS "reviewStatus", e.id AS "editId" FROM extraction_items i ${LATEST_EDIT} WHERE i.id = $1`, [itemId])).rows[0];
     if (!item || item.run_id !== runId) throw new NotFoundException();
     // Someone outside the note's audience finds nothing, before any other answer.
     const sourceId = (await this.pool.query(`SELECT source_id FROM source_versions WHERE id = $1`, [item.versionId])).rows[0]?.source_id;
     if (!sourceId) throw new NotFoundException();
     await this.audiences.assertSourceReadable(user, sourceId);
     refuseHeld(item);
-    return this.authoriseThrough(user, projectId, 'extraction_item', itemId, body);
+    const { editId, ...terms } = body;
+    if (editId !== undefined && editId !== null && typeof editId !== 'string') throw new BadRequestException('editId must be the id of the correction shown, or null');
+    if (editId !== undefined && editId !== item.editId) throw new ConflictException(SHOWN_WORDING_CHANGED);
+    return this.authoriseThrough(user, projectId, 'extraction_item', itemId, terms, { reviewStatus: item.reviewStatus, editId: item.editId });
   }
 
   /**
@@ -286,9 +297,9 @@ export class RecordsService {
    * count the record is made at once (2a's 201); otherwise the request waits for more approvers (202). A proposal
    * that already has its record answers with it (200).
    */
-  private async authoriseThrough(user: AuthUser, projectId: string, targetKind: 'extraction_item' | 'human_proposal', targetId: string, body: Record<string, unknown>): Promise<Authorised> {
+  private async authoriseThrough(user: AuthUser, projectId: string, targetKind: 'extraction_item' | 'human_proposal', targetId: string, body: Record<string, unknown>, seen?: SeenProposal): Promise<Authorised> {
     try {
-      const out = await this.changes.submit(user, projectId, { kind: 'authorise_proposal', targetKind, targetId, terms: body }, { approveNow: true });
+      const out = await this.changes.submit(user, projectId, { kind: 'authorise_proposal', targetKind, targetId, terms: body }, { approveNow: true, seen });
       if (out.applied?.record) {
         return { record: out.applied.record, created: true, ...(out.applied.delivered !== undefined ? { delivered: out.applied.delivered } : {}) };
       }
@@ -885,17 +896,17 @@ export class RecordsService {
       )
     ).rows[0];
     // Everyone whose approval made the task (each approver of its authorise_proposal request, in order), so a task
-    // authorised by two or three people names them all (D161).
+    // authorised by two or three people names them all (D161), with the role each acted in (null for an older approval).
     const approvers = (
       await this.pool.query(
-        `SELECT u.display_name AS name, ${personSql('u')}, a.at
+        `SELECT u.display_name AS name, ${personSql('u')}, a.approver_role AS role, a.at
            FROM tasks t JOIN change_requests r ON r.kind = 'authorise_proposal' AND r.status = 'authorised'
                 AND r.target_kind IN ('human_proposal', 'extraction_item') AND r.target_id = COALESCE(t.origin_proposal_id, t.origin_item_id)
            JOIN approvals a ON a.request_id = r.id AND a.version = r.version JOIN users u ON u.id = a.approver_id
           WHERE t.id = $1 AND t.depth = 0 ORDER BY a.at, a.id`,
         [task.id],
       )
-    ).rows.map((a) => ({ name: a.name as string, at: a.at as Date, ...rowMark(a) }));
+    ).rows.map((a) => ({ name: a.name as string, role: a.role as 'pm' | 'owner' | 'sponsor' | null, at: a.at as Date, ...rowMark(a) }));
     const history = (
       await this.pool.query(
         `SELECT e.kind, e.from_status AS "from", e.to_status AS "to", e.note, e.override_reason AS "overrideReason", e.detail, u.display_name AS actor, ${personSql('u', 'actor')}, e.at
@@ -966,6 +977,8 @@ export class RecordsService {
                 EXISTS (SELECT 1 FROM change_requests r WHERE r.target_kind = 'task' AND r.target_id = t.id AND r.status = 'pending') AS "changeWaiting",
                 t.deadline_review_required AS "deadlineReviewRequired",
                 to_char(t.completed_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD') AS "completedOn",
+                -- A subtask made with its task (at the same moment) was accepted with it; one added later was not.
+                ${ACCEPTED_BY_PM_SQL(`COALESCE(t.origin_item_id, CASE WHEN t.authorised_at = p.authorised_at THEN p.origin_item_id END)`)},
                 ${UNDER_REVIEW_SQL('t', 'task')}
            FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
            LEFT JOIN tasks p ON p.id = t.parent_id
@@ -1060,6 +1073,7 @@ export class RecordsService {
           }).allowed,
       ),
       proposal: links.get(t.id) ?? null,
+      acceptedByPm: t.acceptedByPm as boolean,
       reviewFlags: flagsOf('task', t.id),
       // How many evidence lines the task has: a count, never names (D144, spec §7).
       evidenceCount: evidenceCounts.get(t.id) ?? 0,
@@ -1083,7 +1097,7 @@ export class RecordsService {
     walk(null);
     const decisions = (
       await this.pool.query(
-        `SELECT d.id, d.statement, d.rationale, d.status, u.display_name AS "authorisedBy", ${personSql('u', 'authorisedBy')}, d.authorised_at AS "authorisedAt", ${UNDER_REVIEW_SQL('d', 'decision')},
+        `SELECT d.id, d.statement, d.rationale, d.status, u.display_name AS "authorisedBy", ${personSql('u', 'authorisedBy')}, d.authorised_at AS "authorisedAt", ${UNDER_REVIEW_SQL('d', 'decision')}, ${ACCEPTED_BY_PM_SQL('d.origin_item_id')},
                 CASE WHEN o.id IS NULL THEN NULL WHEN NOT ${liveRecordSql('o')} THEN json_build_object('id', NULL, 'statement', '${DELETED_LINK}')
                      ELSE json_build_object('id', o.id, 'statement', o.statement) END AS replaces,
                 (SELECT CASE WHEN ${liveRecordSql('n')} THEN json_build_object('id', n.id, 'statement', n.statement) ELSE json_build_object('id', NULL, 'statement', '${DELETED_LINK}') END
@@ -1100,7 +1114,7 @@ export class RecordsService {
     }));
     const questions = (
       await this.pool.query(
-        `SELECT q.id, q.text, q.status, json_build_object('id', r.id, 'displayName', r.display_name, ${personJsonSql('r')}) AS requester, ${UNDER_REVIEW_SQL('q', 'question')},
+        `SELECT q.id, q.text, q.status, json_build_object('id', r.id, 'displayName', r.display_name, ${personJsonSql('r')}) AS requester, ${UNDER_REVIEW_SQL('q', 'question')}, ${ACCEPTED_BY_PM_SQL('q.origin_item_id')},
                 COALESCE((SELECT json_agg(json_build_object('answer', a.answer, 'author', au.display_name, ${personJsonSql('au')}, 'at', a.at) ORDER BY a.at, a.id)
                             FROM question_answers a JOIN users au ON au.id = a.author_id WHERE a.question_id = q.id), '[]') AS answers
            FROM questions q JOIN users r ON r.id = q.requester_id WHERE q.project_id = $1 AND ${liveRecordSql('q')} ORDER BY q.authorised_at, q.id`,
@@ -1113,7 +1127,7 @@ export class RecordsService {
     });
     const risks = (
       await this.pool.query(
-        `SELECT k.id, k.description, k.severity, k.status, k.mitigation, to_char(k.review_on, 'YYYY-MM-DD') AS "reviewOn", ${UNDER_REVIEW_SQL('k', 'risk')},
+        `SELECT k.id, k.description, k.severity, k.status, k.mitigation, to_char(k.review_on, 'YYYY-MM-DD') AS "reviewOn", ${UNDER_REVIEW_SQL('k', 'risk')}, ${ACCEPTED_BY_PM_SQL('k.origin_item_id')},
                 CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id', r.id, 'displayName', r.display_name, ${personJsonSql('r')}) END AS responsible,
                 (SELECT json_build_object('projectId', e.detail->>'fromProjectId', 'name', e.detail->>'fromProjectName') FROM record_events e
                   WHERE e.record_kind = 'risk' AND e.record_id = k.id AND e.kind = 'handed_over_from' ORDER BY e.at DESC, e.id DESC LIMIT 1) AS "handedOverFrom",

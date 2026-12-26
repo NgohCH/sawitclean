@@ -10,6 +10,8 @@ export type ChangeKind =
   | 'reconcile_completion'
   | 'risk_handover'
   | 'approve_output'
+  // One version of a project document (guided mode).
+  | 'approve_document'
   | 'set_budget'
   | 'finance_adjustment'
   // Shared items on a parent (D144): the common part changed or the item removed, and a copy's own dates.
@@ -66,6 +68,9 @@ export function kindAllowedIn(
       return projectStatus === 'deferred' || projectStatus === 'closed' || projectStatus === 'active';
     case 'approve_output':
       return projectStatus === 'planned' || projectStatus === 'active';
+    // The charter is written and approved before the project is Planned.
+    case 'approve_document':
+      return projectStatus === 'draft' || projectStatus === 'planned' || projectStatus === 'active';
     case 'risk_handover':
       return phase === 'submit'
         ? projectStatus === 'active' || projectStatus === 'deferred'

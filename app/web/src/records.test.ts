@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { QUESTION_STATUS_LABEL, RISK_STATUS_LABEL, SEVERITY_LABEL, TASK_STATUS_LABEL, defaultDueOn, historyLine, likelyAssignee, splitNames } from './records.ts';
+import { formatWhen } from './format.ts';
+import { QUESTION_STATUS_LABEL, RISK_STATUS_LABEL, SEVERITY_LABEL, TASK_STATUS_LABEL, defaultDueOn, historyLine, likelyAssignee, reviewMark, splitNames } from './records.ts';
 
 test('record states and severities read as words', () => {
   assert.deepEqual(Object.values(TASK_STATUS_LABEL), ['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled']);
@@ -63,4 +64,12 @@ test('the task page leads with the next step for the task, when offered (U14)', 
   assert.equal(mainTaskAction('in_progress', ['block']), null, 'not offered, so not the main one');
   assert.equal(mainTaskAction('completed', ['reopen']), null);
   assert.deepEqual(actionsMainFirst('in_progress', ['block', 'complete']), ['complete', 'block']);
+});
+
+test('a proposal the Project Manager decided says so, with name and date; any other says nothing more', () => {
+  const by = { reviewedAs: 'pm' as const, reviewedByName: 'Mei Lin', reviewedAt: '2026-11-09T02:00:00Z' };
+  assert.equal(reviewMark({ ...by, reviewStatus: 'approved' }), `Accepted by the Project Manager: Mei Lin, ${formatWhen(by.reviewedAt)}`);
+  assert.equal(reviewMark({ ...by, reviewStatus: 'rejected' }), `Rejected by the Project Manager: Mei Lin, ${formatWhen(by.reviewedAt)}`);
+  assert.equal(reviewMark({ ...by, reviewedAs: null, reviewStatus: 'approved' }), null);
+  assert.equal(reviewMark({ reviewStatus: 'pending', reviewedAs: null, reviewedByName: null, reviewedAt: null }), null);
 });

@@ -96,6 +96,11 @@ export function parseReplaceBody(body: unknown): { apiKey: string; reason: strin
   return { reason, apiKey: normaliseApiKey(b.apiKey) };
 }
 
+export function parseRenameBody(body: unknown): { label: string; reason: string } {
+  const b = asObject(body);
+  return { label: text(b.label, 'a label', 100), reason: readReason(b.reason) };
+}
+
 export function parseReasonBody(body: unknown): string {
   return readReason((body as { reason?: unknown } | null | undefined)?.reason);
 }
@@ -278,6 +283,20 @@ export class ConnectionsService {
       const next: ConnectionState = current.rejected_at !== null ? 'key_rejected' : verified ? 'ready' : 'unchecked';
       await c.query(`UPDATE ai_connections SET state = $2 WHERE id = $1`, [connectionId, next]);
       await this.record(c, at, projectId, connectionId, 'enabled', user.id, reason, { state: next });
+    });
+    return { connection: await this.one(projectId, connectionId) };
+  }
+
+  /** A new label for a saved connection, in any connection state. Nothing else about the connection changes. */
+  async rename(projectId: string, connectionId: string, input: { label: string; reason: string }, user: AuthUser) {
+    await this.authorizeManage(user, projectId, this.pool, false, false);
+    const at = this.clock();
+    await this.inTransaction(async (c) => {
+      await this.authorizeManage(user, projectId, c, true, false);
+      const current = await this.load(c, projectId, connectionId, true);
+      if (current.label === input.label) throw new ConflictException('This connection already has that label.');
+      await c.query(`UPDATE ai_connections SET label = $2 WHERE id = $1`, [connectionId, input.label]);
+      await this.record(c, at, projectId, connectionId, 'renamed', user.id, input.reason, { previousLabel: current.label, label: input.label });
     });
     return { connection: await this.one(projectId, connectionId) };
   }

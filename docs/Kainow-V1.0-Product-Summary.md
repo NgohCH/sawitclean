@@ -50,7 +50,7 @@ These are product targets. Fast processing alone does not establish extraction a
 | Role | Responsibility |
 | --- | --- |
 | Enterprise Administrator | Organisation setup, eligibility, administrative configuration, AI connections and settings. |
-| Project Manager | Project coordination, membership and assignments, operational state transitions and progress. |
+| Project Manager | Project coordination, membership and assignments, operational state transitions and progress. May accept and reject AI proposals unless the Owner or a Sponsor turns that off (D203). |
 | Deputy Project Manager | Optional project-management support and permitted task-closure overrides. |
 | Project Owner | Project accountability and authority to authorise proposals. |
 | Project Sponsor | Project sponsorship and authority to authorise proposals. |
@@ -152,8 +152,9 @@ Passwordless access requires eligible invitation and current account/membership 
 - Users supply meeting notes or discussion text for analysis.
 - AI proposes tasks, decisions, questions and risk flags with source quotes.
 - People review, correct and authorise proposals before they become authoritative records.
-- Project Owners and Sponsors authorise proposals.
-- A small-team Project Manager holding Owner/Sponsor responsibility may authorise in that capacity.
+- Project Owners and Sponsors authorise proposals. The Project Manager may also authorise and reject AI proposals, which are then marked so, unless the Owner or a Sponsor turns that off (D203).
+- AI proposals that say the same thing are grouped, so that a person can keep one and reject the others. The kept one still waits for review (D204).
+- A small-team Project Manager holding Owner/Sponsor responsibility may authorise any proposal in that capacity.
 - Project Managers manage operational state transitions. The Owner and Sponsors may also make the Draft → Planned, Planned → Active and Active → Deferred moves, and the Project Manager may close the project while an Owner or Sponsor has delegated closure (D72; the Permission Matrix gives each move).
 - Questions may be resolved or reopened by their requester, the Project Manager or a Deputy. Only the requester or the Project Manager may withdraw one.
 - Authorisation and later changes retain actor attribution, supporting evidence and history.

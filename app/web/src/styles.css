@@ -563,6 +563,21 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .change-history ol { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
 .correction-reason { display: block; }
 .correction-panel select { max-width: 100%; }
+/* A group of repeats: one mention a row, its passage and buttons below it when there is no room beside */
+.repeat-title { margin: 0 0 var(--space-1); }
+.look-for-repeats, .repeats.chooser { margin-top: var(--space-2); }
+.repeats { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.repeat { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.repeat > .occurrence { flex: 1 1 14rem; min-width: 0; }
+.repeat > .occurrence input { align-self: flex-start; }
+.repeat > .btn { margin-left: auto; }
+.proposal > .decision ~ :is(.notice, .meta) { margin: var(--space-2) 0 0; }
+.proposal > .status-region > .notice { margin-top: var(--space-2); }
+.repeat-words { min-width: 0; }
+.repeat-facts { display: block; }
+.repeat-more { flex-basis: 100%; min-width: 0; }
+.repeat-base { min-width: 0; max-width: 100%; font-weight: var(--weight-regular); }
+.repeat-base select { max-width: 100%; }
 .review .narrow-only { display: none; }
 
 @media (min-width: 900px) {
@@ -617,6 +632,7 @@ label.choice:has(> input[type='radio']:checked) { border-color: var(--accent); }
 .due-dates { border: 1px solid var(--rule); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); }
 .due-dates legend { font-size: var(--text-small); color: var(--muted); }
 .alternatives ul { margin: var(--space-1) 0 var(--space-2) var(--space-5); padding: 0; }
+.alternatives .proposal-main { min-height: 24px; align-content: center; }
 .due-dates label.check { display: flex; gap: var(--space-2); align-items: center; }
 
 /* Projects, people and administration (V1.0 sub-project 1). */
@@ -1941,3 +1957,19 @@ kbd { font: var(--weight-strong) var(--text-small)/var(--leading-small) var(--sa
   .tour-tip { left: 0; right: 0; bottom: 0; width: 100%; border-radius: var(--radius-box) var(--radius-box) 0 0; }
   .sample-touring { padding-bottom: var(--tour-room); }
 }
+
+/* Project documents: the text at a reading width, and room to write it. */
+.document-text { max-width: 44rem; overflow-wrap: anywhere; }
+.document-writer { width: 100%; min-height: 32rem; }
+.document-hint { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.document-hint p { margin: var(--space-1) 0; }
+
+/* The PM guide: the phases in a row, and one line for each item. */
+.guide-phases { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: var(--space-3) 0; padding: 0; color: var(--muted); }
+.guide-phases .current { color: var(--ink); font-weight: var(--weight-strong); }
+.guide-group { margin: var(--space-3) 0 var(--space-1); font-weight: var(--weight-strong); }
+.guide-item-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-1) 0; }
+.guide-other { margin: var(--space-2) 0; }
+
+/* Fold-out headings of the PM guide and the writing hints: tall enough to tap with compact spacing too (WCAG 2.2 target size). */
+.guide-other > summary, .document-hint > summary { min-height: 24px; }

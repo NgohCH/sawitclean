@@ -11,6 +11,10 @@ import { initProjectContract } from '../contracts/project-contract';
 import { UUID, uuidv7 } from '../common/uuid7';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { PG_POOL } from '../db/database.module';
+import type { GuideMode } from '../documents/catalogue';
+import { readsSkipReason } from '../documents/access';
+import { endDocumentApprovalRequests, lockDocumentApprovalRequests } from '../documents/approval-handler';
+import { missingDocuments, missingDocumentsWarning } from '../documents/going-active';
 import { closureNoticeEmail } from '../email/messages';
 import { EMAIL_NUDGE, type EmailNudge } from '../email/nudge';
 import { writeOutbox } from '../email/outbox';
@@ -25,7 +29,7 @@ import { DepartmentTransferService } from './department-transfer.service';
 import { OrganisationService } from './organisation.service';
 import { loadAccessSettings } from '../organisation/access-settings';
 import { grantState } from './grants';
-import { type ClosureOutcome, checkTransition } from './lifecycle';
+import { type ClosureOutcome, TRANSITIONS, checkTransition } from './lifecycle';
 import { type MembershipRow, membershipState, requiredRolesCheck, separationCheck } from './membership';
 import { type ProjectStatus, PROJECT_STATUSES } from './matrix';
 import { subProjectLead } from './shared-leadership';
@@ -153,6 +157,8 @@ export interface TransitionInput {
   outcome: ClosureOutcome | null;
   stage: string | null;
   objectivesMet: boolean;
+  /** Read the warning about a missing charter or scope statement, and go Active anyway (guided mode). */
+  withoutDocuments?: boolean;
   /** The parent whose own transition carries this one (D144); who may act was decided there. */
   byParent?: string;
   /** For a sub-project, its parent's status; for a parent, how many sub-projects are Draft, Planned or Active (D144). */
@@ -222,6 +228,9 @@ export class ProjectsService {
     if (input.guided !== undefined && typeof input.guided !== 'boolean') throw new BadRequestException('Say whether the project is created through the setup guide.');
     const guided = input.guided === true;
     if (guided && isParent) throw new BadRequestException('The setup guide is for projects that are not parents of sub-projects.');
+    const guideMode = input.guideMode ?? null;
+    if (guideMode !== null && guideMode !== 'simplified' && guideMode !== 'complete') throw new BadRequestException('Choose the PM guide: simplified or complete.');
+    if (guideMode !== null && isParent) throw new BadRequestException('The PM guide is for projects that are not parents of sub-projects.');
     const at = this.now();
     const client = await this.pool.connect();
     let id: string;
@@ -235,7 +244,7 @@ export class ProjectsService {
       const stages = (
         await client.query<{ name: string; substages: string[] }>(`SELECT name, substages FROM stage_template_stages WHERE template_id = $1 ORDER BY position, id`, [templateId])
       ).rows;
-      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent, guided });
+      id = await this.insertNew(client, user, at, { details: d, stages, stageTemplateId: templateId, first, isParent, guided, guideMode });
       // Its "Contract management" setting (contract register D169); nothing while the register is Off.
       await initProjectContract(client, id, null, input.contract, user.id, at);
       await client.query('COMMIT');
@@ -295,6 +304,8 @@ export class ProjectsService {
       isParent?: boolean;
       /** Created through the setup guide (D172). */
       guided?: boolean;
+      /** Created with the PM guide on (guided mode). Never in the audit: the guide is the PM's own. */
+      guideMode?: GuideMode | null;
       /** The parent of a new sub-project (D144). */
       parentId?: string;
     },
@@ -302,9 +313,9 @@ export class ProjectsService {
     const id = uuidv7(at.getTime());
     const d = p.details;
     await c.query(
-      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id, is_parent, parent_id, setup_guided)
-       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10, $11, $12)`,
-      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null, p.isParent === true, p.parentId ?? null, p.guided === true],
+      `INSERT INTO projects (id, name, purpose, owning_department_id, planned_end, status, created_by, created_at, stage_template_id, copied_from_id, is_parent, parent_id, setup_guided, guide_mode, guide_set_at)
+       VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [id, d.name, d.purpose, d.owningDepartmentId, d.plannedEnd, user.id, at, p.stageTemplateId, p.copiedFromId ?? null, p.isParent === true, p.parentId ?? null, p.guided === true, p.guideMode ?? null, p.guideMode ? at : null],
     );
     for (const dep of d.contributingDepartmentIds) {
       await c.query(`INSERT INTO project_departments (project_id, department_id) VALUES ($1, $2)`, [id, dep]);
@@ -484,10 +495,10 @@ export class ProjectsService {
   private async render(ctx: ProjectContext, user: AuthUser) {
     const id = ctx.project.id;
     // A sub-project's people see its parent's name (D144), never anything of another sub-project.
-    const { copiedFromId, ...p } = (
+    const { copiedFromId, guideMode, ...p } = (
       await this.pool.query(
         `SELECT p.id, p.name, p.purpose, to_char(p.planned_end, 'YYYY-MM-DD') AS "plannedEnd", p.status, p.closure_outcome AS "closureOutcome",
-                p.created_at AS "createdAt", p.copied_from_id AS "copiedFromId", json_build_object('id', d.id, 'name', d.name) AS "owningDepartment",
+                p.created_at AS "createdAt", p.copied_from_id AS "copiedFromId", p.guide_mode AS "guideMode", json_build_object('id', d.id, 'name', d.name) AS "owningDepartment",
                 CASE WHEN t.id IS NULL THEN NULL ELSE json_build_object('id', t.id, 'name', t.name) END AS "stageTemplate",
                 p.is_parent AS "isParent", CASE WHEN pp.id IS NULL THEN NULL ELSE json_build_object('id', pp.id, 'name', pp.name) END AS parent,
                 (SELECT count(*)::int FROM projects s WHERE s.parent_id = p.id) AS "subProjectCount",
@@ -513,7 +524,7 @@ export class ProjectsService {
     ).rows;
     const transitions = (
       await this.pool.query(
-        `SELECT t.from_status AS "from", t.to_status AS "to", t.reason, t.closure_outcome AS outcome, t.fast_track AS "fastTrack", t.at,
+        `SELECT t.from_status AS "from", t.to_status AS "to", t.reason, t.closure_outcome AS outcome, t.fast_track AS "fastTrack", t.missing_documents AS "missingDocuments", t.at,
                 u.display_name AS "actor"
            FROM project_transitions t JOIN users u ON u.id = t.actor_id WHERE t.project_id = $1 ORDER BY t.at, t.id`,
         [id],
@@ -549,7 +560,9 @@ export class ProjectsService {
       stagePeriods,
       stages: await loadStages(this.pool, id),
       stageChanges: await loadStageChanges(this.pool, id),
-      transitions,
+      // That a guided project went Active without its charter or scope statement, and why, is only for those who see its guide
+      // (D201). A fast track gives its reason anyway, so that one stays.
+      transitions: readsSkipReason(ctx) ? transitions : transitions.map(({ missingDocuments: lacked, ...t }) => (lacked.length > 0 && !t.fastTrack ? { ...t, reason: null } : t)),
       memberships: ctx.rows.map((m) => ({
         id: m.id,
         userId: m.userId,
@@ -570,6 +583,10 @@ export class ProjectsService {
       // Who leads a sub-project now: its marked lead, or the parent's Project Manager when it has none (spec §11).
       lead: subProjectLead(ctx),
       myRoles: ctx.roles,
+      // The PM guide (guided mode): only the PM and Deputies can tell a project has one.
+      ...(ctx.roles.includes('pm') || ctx.roles.includes('deputy_pm') ? { guide: guideMode === null || p.isParent || p.parent !== null ? null : { mode: guideMode as GuideMode } } : {}),
+      // What the form for going Active warns about first (guided mode), for those who may make that move.
+      ...(ctx.roles.some((r) => TRANSITIONS[`${ctx.project.status}>active`]?.who.includes(r)) && (ctx.project.status === 'draft' || ctx.project.status === 'planned') ? { missingDocuments: await missingDocuments(this.pool, id) } : {}),
       isAdmin: ctx.isAdmin,
       // Read-only for those who invite or hand over, so the confirmation can say when an invitation expires (D166 item 5).
       ...(ctx.isAdmin || ctx.roles.some((r) => ['pm', 'deputy_pm', 'owner', 'sponsor'].includes(r)) ? { invitationValidDays: settings.invitationValidDays } : {}),
@@ -750,7 +767,7 @@ export class ProjectsService {
     if (outcome !== null && !OUTCOMES.includes(outcome)) throw new BadRequestException('Choose a closure outcome.');
     const reason = optionalText(input.reason);
     refuseSecretsIn(reason);
-    const request: TransitionInput = { to, reason, outcome, stage: optionalText(input.stage), objectivesMet: input.objectivesMet === true };
+    const request: TransitionInput = { to, reason, outcome, stage: optionalText(input.stage), objectivesMet: input.objectivesMet === true, withoutDocuments: input.withoutDocuments === true };
     const at = this.now();
     let notified = 0;
     const client = await this.pool.connect();
@@ -759,6 +776,7 @@ export class ProjectsService {
       // A parent's row is locked before its sub-projects', in every rule that takes both (D144). The parent link never changes.
       const parentId = UUID.test(id) ? ((await client.query(`SELECT parent_id FROM projects WHERE id = $1`, [id])).rows[0]?.parent_id as string | null | undefined) : null;
       const parentStatus = parentId ? ((await client.query(`SELECT status FROM projects WHERE id = $1 FOR SHARE`, [parentId])).rows[0].status as ProjectStatus) : null;
+      if (to === 'closed' && UUID.test(id)) await lockDocumentApprovalRequests(client, id);
       const ctx = await this.access.context(user, id, client, true);
       const subProjects = ctx.project.isParent ? await this.lockSubProjects(client, id) : [];
       const openSubProjects = subProjects.filter((s) => s.status === 'draft' || s.status === 'planned' || s.status === 'active').length;
@@ -824,10 +842,17 @@ export class ProjectsService {
       if (verdict.reason.startsWith('Only ')) throw new ForbiddenException(verdict.reason);
       throw new ConflictException(verdict.reason);
     }
+    // A guided project without an approved charter or scope statement: a warning and a reason, never a block.
+    const missing = to === 'active' && (from === 'draft' || from === 'planned') ? await missingDocuments(c, id) : [];
+    if (missing.length > 0) {
+      if (!request.withoutDocuments) throw new ConflictException(missingDocumentsWarning(missing));
+      if (reason === null || reason.trim() === '') throw new ConflictException('A reason is required.');
+    }
     if (to === 'closed') {
       // Every open item accounted for (spec §6); the dispositions take effect and become final with the transition.
       await assertClosureReady(c, id, { outcome, objectivesMet });
       await finaliseClosure(c, id, user.id, at);
+      await endDocumentApprovalRequests(c, id, user.id, at, { closed: true });
       if (delegatedPm && !ctx.roles.some((r) => r === 'owner' || r === 'sponsor')) {
         const recipients = new Map(
           ctx.rows
@@ -859,9 +884,9 @@ export class ProjectsService {
     // Outstanding tasks need a new authorised date before they restart (spec §7).
     const marked = to === 'deferred' || to === 'closed' ? ((await c.query(`SELECT mark_deadline_review($1, $2) AS n`, [id, user.id])).rows[0].n as number) : 0;
     await c.query(
-      `INSERT INTO project_transitions (id, project_id, from_status, to_status, actor_id, reason, closure_outcome, fast_track, at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [uuidv7(at.getTime()), id, from, to, user.id, reason, to === 'closed' ? outcome : null, from === 'draft' && to === 'active', at],
+      `INSERT INTO project_transitions (id, project_id, from_status, to_status, actor_id, reason, closure_outcome, fast_track, at, missing_documents)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [uuidv7(at.getTime()), id, from, to, user.id, reason, to === 'closed' ? outcome : null, from === 'draft' && to === 'active', at, missing],
     );
     // Resuming or reopening starts a new period in the chosen stage; earlier periods are kept.
     if (to === 'active' && (from === 'deferred' || from === 'closed')) {

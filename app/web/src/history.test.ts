@@ -15,7 +15,9 @@ import {
   OUTPUT_EVENT_TEXT,
   reasonProblem,
   restoreDialogView,
+  historyEmptyText,
 } from './history.ts';
+import { HISTORY_KINDS } from './manage.ts';
 
 const line = (over: Partial<HistoryLine> = {}): HistoryLine => ({
   at: '2026-12-03T02:00:00.000Z',
@@ -126,4 +128,13 @@ test('output lines say what happened, naming the output only when the server gav
   assert.ok(!historyLineText({ ...o, action: 'filed' }).includes('undefined'));
   assert.ok(!historyLineText({ ...o, action: 'something_new' }).includes('undefined'));
   for (const k of Object.keys(OUTPUT_EVENT_TEXT)) assert.ok(historyLineText({ ...o, action: k }).includes('output'));
+});
+
+test('an empty History says what could not be loaded, not "None.", for the kinds its events fill', () => {
+  const usual = {
+    all: 'None.', Status: 'None yet. The project was created as a Draft.', Stage: 'None.', Deletion: 'Nothing has been deleted or restored.', Import: 'None.', Document: 'None.', Proposal: 'None.',
+  } as const;
+  for (const kind of ['all', ...HISTORY_KINDS] as const) assert.equal(historyEmptyText(kind, false), usual[kind], kind);
+  for (const kind of ['all', 'Import', 'Document', 'Proposal'] as const) assert.equal(historyEmptyText(kind, true), 'Could not be loaded.', kind);
+  for (const kind of ['Status', 'Stage', 'Deletion'] as const) assert.equal(historyEmptyText(kind, true), usual[kind], kind);
 });

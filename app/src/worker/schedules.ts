@@ -38,6 +38,11 @@ export interface ScheduleDeps {
    * protective mode; the next run catches up (design §22.3).
    */
   contracts?: { daily(): Promise<unknown> };
+  /**
+   * The daily look at 09:00 UTC+8 for the week's reminder of unfinished documents (guided mode). Skipped whole in
+   * protective mode; a later day of the same week catches up.
+   */
+  documents?: { daily(): Promise<unknown> };
   /** Fixed messages only; never an error object or message. */
   log?: (message: string) => void;
 }
@@ -59,6 +64,9 @@ const DAILY_0245 = '45 2 * * *';
 export const CONTRACTS_DAILY_FAILED = 'The daily contract reminders failed; they will run again tomorrow.';
 /** 08:45 in UTC+8, the time the contract reminders go (design §10). */
 const DAILY_0845 = '45 8 * * *';
+export const DOCUMENTS_DAILY_FAILED = 'The reminders of unfinished documents failed; they will run again tomorrow.';
+/** 09:00 in UTC+8, the time the reminders of unfinished documents go. */
+const DAILY_0900 = '0 9 * * *';
 export const OPS_SWEEP_FAILED = 'The operations checks failed; they will run again on the next tick.';
 
 /** A daily job's handler: nothing at all in protective mode, else one run; a failure is logged with a fixed message. */
@@ -84,6 +92,11 @@ export function seriesDailyHandler(series: { daily(): Promise<unknown> }, protec
 /** The handler of the daily contract job: as the repeating tasks' (nothing in protective mode, never retried that day). */
 export function contractsDailyHandler(contracts: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void): () => Promise<void> {
   return dailyHandler(contracts, protective, log, CONTRACTS_DAILY_FAILED);
+}
+
+/** The handler of the daily look for unfinished documents: as the contracts'. */
+export function documentsDailyHandler(documents: { daily(): Promise<unknown> }, protective: () => Promise<boolean>, log: (m: string) => void): () => Promise<void> {
+  return dailyHandler(documents, protective, log, DOCUMENTS_DAILY_FAILED);
 }
 
 /**
@@ -173,6 +186,11 @@ export async function registerSchedules(boss: PgBoss, deps: ScheduleDeps): Promi
   if (contracts) {
     await boss.schedule(QUEUES.contractsDaily, DAILY_0845, null, { key: 'tick', singletonKey: 'tick', tz: UTC8, expireInSeconds: 4 * 60 * 60, retryLimit: 0 });
     await boss.work(QUEUES.contractsDaily, { localConcurrency: 1 }, contractsDailyHandler(contracts, protective, log));
+  }
+  const documents = deps.documents;
+  if (documents) {
+    await boss.schedule(QUEUES.documentsDaily, DAILY_0900, null, { key: 'tick', singletonKey: 'tick', tz: UTC8, expireInSeconds: 4 * 60 * 60, retryLimit: 0 });
+    await boss.work(QUEUES.documentsDaily, { localConcurrency: 1 }, documentsDailyHandler(documents, protective, log));
   }
   const releaseCheck = deps.releaseCheck;
   if (releaseCheck) {

@@ -1,5 +1,6 @@
 /** The facts of a task's panel (spec 7.3), as words: what its status means, who, when, and where it sits in the schedule. */
 import { dayLabel } from './dashboard.ts';
+import { ACCEPTED_BY_PM } from './records.ts';
 import { statusMeaning } from './taskPage.ts';
 import { startLinkWords } from './ui/startsAfterPicker.ts';
 import { factsWithValues } from './ui/parts.ts';
@@ -27,7 +28,7 @@ export function taskFacts(t: TaskView, extra: TaskFactsExtra = {}): { term: stri
     { term: 'Forecast finish', value: extra.forecastFinish ? `${dayLabel(extra.forecastFinish)}${late > 0 ? ` (${late} working ${late === 1 ? 'day' : 'days'} late)` : ''}` : '' },
     { term: 'Slack', value: extra.slack ?? '' },
     { term: 'Estimate', value: extra.estimate ?? '' },
-    { term: 'Authorised by', value: extra.authorisedBy ?? '' },
+    { term: 'Authorised by', value: extra.authorisedBy ? `${extra.authorisedBy}${t.acceptedByPm ? ` · ${ACCEPTED_BY_PM}` : ''}` : '' },
     { term: 'Series', value: t.series ? t.series.description : '' },
   ]);
 }

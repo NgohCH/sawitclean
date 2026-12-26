@@ -66,7 +66,11 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Archive/unarchive project | PM or O/S; configured automatic archive | Only Closed projects; default archive after12 months. Unarchive changes navigation only, stays Closed/read-only; Q04. |
 | Draft/submit own proposal | Participant | Human or AI origin explicit; Draft permits drafts, Planned permits authorisation. |
 | Prepare/manage proposal revisions | PM or O/S | Named human versions; eligible participant may prepare own draft; no silent overwrite. |
-| Authorise/reject proposal or substantive amendment | O/S | Exact version, approval policy, valid project/roles; rejection reason; D04/D11–D15. |
+| Authorise/reject a person's proposal, an imported task or a substantive amendment | O/S | Exact version, approval policy, valid project/roles; rejection reason; D04/D11–D15. |
+| Authorise/reject an AI proposal (D203) | PM or O/S | Action `ai_proposal.review`; Planned or Active. The PM only while the project's switch is on, which it is by default. The PM counts as one approval when two or three are needed. A person who is both PM and Owner or Sponsor acts as Owner or Sponsor. What the PM alone accepted or rejected is marked "Accepted by the Project Manager" or "Rejected by the Project Manager" and listed in the project's History. On a parent project this covers shared items the AI proposed. Not the DPM. |
+| Allow or stop the PM's review of AI proposals in a project (D203, C144) | O/S of that project, never the EA by that role | A reason; audited as `approval_policy.pm_review_changed`. Turning it off starts the approvals again on waiting AI proposals the PM had approved; nothing already accepted changes. |
+| Look for repeats among the waiting AI proposals of one reading (D204) | PM, DPM or O/S | Draft, Planned or Active; the same people who may run an extraction; uses the AI allowance of the person who asks. |
+| Keep one of a group of repeats and reject the others; take a proposal out of a group; end a group (D204) | PM (while the switch of D203 is on) or O/S | Planned or Active. Authorises nothing: the kept proposal still waits for review. The DPM and Members see the groups only. |
 | Withdraw pending proposal | Human proposer or PM | Reason; Withdrawn final, new linked submission for renewed work. |
 | Start/block/resume/complete task | Task assignee, PM or DPM | Active project and valid assignee membership; note/reason as required, current authorised due date, child conditions. |
 | Reopen completed task | PM or DPM | Reason; reopen completed ancestors in same action. |
@@ -91,7 +95,7 @@ Required-role vacancy on an Active project flags accountability and blocks new a
 | Reopen Resolved risk | Risk Responsible Person, PM or DPM | Reason, returns Open. |
 | Reverse Accepted exposure | O/S | Explicit human authority; preserve acceptance history. |
 
-Self-approval is allowed by default for an eligible O/S, including a valid combined small-team PM/O/S; stricter policy may be configured. Multiple approvals count distinct people, not roles. No person approves their own Audit/Oversight/security grant. AI cannot perform any human authorisation.
+Self-approval is allowed by default for an eligible O/S, including a valid combined small-team PM/O/S; stricter policy may be configured. Multiple approvals count distinct people, not roles. No person approves their own Audit/Oversight/security grant. A Project Manager's approval of an AI proposal counts under the same rules (D203). AI cannot perform any human authorisation.
 
 ## 4. Sources, discussion, AI and history
 
@@ -186,6 +190,14 @@ Self-approval is allowed by default for an eligible O/S, including a valid combi
 | Set hours in a working day for estimates (C129) and the most rows in one task import (C130) | EA (`organisation.manage`) | Task settings page; a reason; previous and new value recorded and audited as `task_settings.changed`. |
 | Open, change, start again, remove and bring back one's own copy of the sample project (D193) | Every Active person from the organisation, for 30 days; never an external partner | Acts as a dummy Project Manager, Owner or Member of that session's own copy, by the ordinary project rules, on allowed routes only. Gives no right in any real project. |
 | Turn the sample project On or Off (C141) | EA (`organisation.manage`) | Sample project settings page; a reason; audited as `sample_project.switched`. |
+| Read a project's documents (D198) | Everyone who reads the project's content; a Restricted one: PM, Deputy, Owner, Sponsor | An Administrator without a project role reads nothing. A document that may not be read answers 404. |
+| Write a document and ask for its approval (D198, D205) | PM, Deputy (`document.write`, `document.approve_request`) | Draft, Planned or Active; not in a parent project or sub-project. |
+| Skip or bring back a document; make it Restricted (D198) | PM (`document.manage`) | A skip needs a reason. |
+| Approve a document version (D205) | Owner, Sponsor | The project's approval count; also while the project is a Draft. |
+| Export a document version (D198) | The project's export roles, among those who may read it | The Administrator must allow project exports. |
+| Read the PM guide (D198) | PM, Deputy | 404 to everyone else. |
+| Change the PM guide: mode, phase, ticks (D198, C143) | PM | Draft, Planned or Active. |
+| Change the document templates (C142) | EA (`organisation.manage`) | Document templates page; a reason; audited. |
 
 Configuration must not make unsupported actions available by silently interpreting a label. See the [Configuration Catalogue](Kainow-V1.0-Configuration-Catalogue.md) for defaults and [Design Register](Kainow-V1.0-Remaining-Design-and-Verification-Register.md) for contracts still required.
 

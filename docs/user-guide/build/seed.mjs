@@ -289,6 +289,37 @@ async function main() {
   const specs = (types.items ?? types.reportTypes ?? types).find((t) => t.name === 'Specifications');
   await priya.api('POST', `/projects/${project.id}/outputs/${outputId}/register`, { reportTypeId: specs.id });
 
+  // --- The PM guide, with the charter and the scope statement written and approved ---
+  await priya.api('POST', `/projects/${project.id}/guide/mode`, { mode: 'simplified' });
+  const written = {
+    charter: [
+      ['Purpose', 'Refurbish the main library: new shelving, carpet and lighting, while the library stays open.'],
+      ['Objectives', '- Fit 42 bays of new shelving in the reading room.\n- Keep the library open on every working day of the works.'],
+      ['In scope', '- Shelving, carpet, lighting and paint in the reading room.\n- Moving the reference collection out and back.'],
+      ['Not in scope', '- The study rooms, apart from keeping them bookable.\n- New computers.'],
+      ['Key people', '- Project Manager: Priya Manager\n- Owner: Omar Owner'],
+      ['Main milestones', '- Design approved\n- Reading room ready\n- Reopening day'],
+      ['Budget', 'MYR 120,000 from the Facilities budget.'],
+      ['Biggest risks', '- The shelving supplier delivers late.'],
+      ['How we will know it succeeded', 'The reading room is open and every shelf is labelled.'],
+    ],
+    scope: [
+      ['Deliverables', '- 42 bays of shelving, fitted and labelled.\n- An updated floor plan.'],
+      ['Included', '- Removing the old shelving and carpet.'],
+      ['Not included', '- Buying new books.'],
+      ['Acceptance criteria', '- A wheelchair user can reach every aisle.'],
+      ['Assumptions', '- The periodicals store stays empty until the reopening.'],
+      ['Constraints', '- The study rooms stay open through the exam period.'],
+    ],
+  };
+  for (const [key, sections] of Object.entries(written)) {
+    await priya.api('POST', `/projects/${project.id}/documents/${key}/start`, {});
+    const body = sections.map(([heading, text]) => `## ${heading}\n\n${text}`).join('\n\n');
+    const { document } = await priya.api('POST', `/projects/${project.id}/documents/${key}/versions`, { body, basedOn: 1 });
+    const { request } = await priya.api('POST', `/projects/${project.id}/changes`, { kind: 'approve_document', targetKind: 'document_version', targetId: document.latest.id, terms: {} });
+    await omar.api('POST', `/changes/${request.id}/approve`, { version: 1 });
+  }
+
   // --- A second project, deferred with a reason (Projects › History) ---
   const archive = (await priya.api('POST', '/projects', {
     name: 'Archive digitisation',

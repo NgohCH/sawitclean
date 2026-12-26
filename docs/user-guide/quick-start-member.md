@@ -2,7 +2,7 @@
 
 *For Members. About ten minutes to read.*
 
-A Member does the work. You receive tasks, move them along, say when something is stuck, and add what you know to the project's discussion. You do not need to authorise anything: that is the Owner's or a Sponsor's job.
+A Member does the work. You receive tasks, move them along, say when something is stuck, and add what you know to the project's discussion. You do not need to authorise anything: that is the job of the Owner or a Sponsor, and for AI proposals also of the Project Manager.
 
 If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as a Member: start a task, post a message and answer a question. Nothing you do there is real.
 
@@ -92,7 +92,7 @@ Your colour scheme, light or dark, and other display choices are on **My profile
 
 | You want to… | Who can |
 | --- | --- |
-| Authorise a proposal or approve a change | The Owner or a Sponsor |
+| Authorise a proposal or approve a change | The Owner or a Sponsor (the Project Manager too, for AI proposals) |
 | Add notes directly (not as a submission), or have the AI read them | The Project Manager, a Deputy, the Owner or a Sponsor |
 | Reopen a completed task | The Project Manager or a Deputy |
 | Invite someone to the project | The Project Manager, the Owner or a Sponsor (and an Enterprise Administrator for the leading roles) |

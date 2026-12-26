@@ -35,6 +35,7 @@ export const PAGES = [
   '15-people-and-roles.md',
   '16-resources-and-budget.md',
   '17-outputs-and-exports.md',
+  '27-documents-and-pm-guide.md',
   '18-project-settings.md',
   '19-project-lifecycle.md',
   '20-sub-projects.md',

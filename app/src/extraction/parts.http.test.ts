@@ -21,9 +21,18 @@ describe('a long note that stopped partway: Continue, or review what was found',
   let member: Client;
   let project: string;
   let sent: string[];
+  let queue: { sent: Array<[id: string, explicit: boolean | undefined]>; works: boolean };
 
   before(async () => {
-    t = await startTestApp();
+    queue = { sent: [], works: true };
+    t = await startTestApp(undefined, {
+      comparisonQueue: {
+        enqueue: async (id, opts) => {
+          if (!queue.works) throw new Error('no queue');
+          queue.sent.push([id, opts?.explicit]);
+        },
+      },
+    });
     const ids = [await seedUser(t.pool, 'pm@example.org'), await seedUser(t.pool, 'owner@example.org'), await seedUser(t.pool, 'member@example.org')];
     project = await seedProject(t.pool, { status: 'active', members: [{ userId: ids[0], role: 'pm' }, { userId: ids[1], role: 'owner' }, { userId: ids[2], role: 'member' }] });
     await new SpendSettingsService(t.pool, t.clock.now).apply(MVP_SPEND_SETTINGS, ids[0]);
@@ -111,6 +120,24 @@ describe('a long note that stopped partway: Continue, or review what was found',
     assert.equal((await pm.request('POST', `/extractions/${run}/continue`)).status, 409, 'the run has ended; the rest needs a new run');
     assert.equal((await pm.request('POST', `/extractions/${run}/review-found`)).status, 409);
     assert.equal((await pm.request('POST', `/notes/${source}/versions/1/extractions`)).status, 202);
+  });
+
+  test('Review what was found also looks for repeats in a long list, for the person who pressed it; a queue that is down does not hold up the review', async () => {
+    const comparisons = async (run: string) =>
+      (await t.pool.query(`SELECT id, requested_by AS who, status, failure_code AS code, cardinality(item_ids) AS items FROM proposal_comparisons WHERE run_id = $1`, [run])).rows;
+    const { run } = await stopped('Gate');
+    queue.sent = [];
+    const r = await owner.request('POST', `/extractions/${run}/review-found`);
+    const [c, ...rest] = await comparisons(run);
+    assert.deepEqual([rest.length, c.who, c.status, c.items], [0, owner.userId, 'queued', r.body.items.length]);
+    assert.deepEqual(queue.sent, [[c.id, true]]);
+
+    const second = await stopped('Lift');
+    queue.works = false;
+    const again = await pm.request('POST', `/extractions/${second.run}/review-found`);
+    queue.works = true;
+    assert.deepEqual([again.status, again.body.run.status], [200, 'succeeded']);
+    assert.deepEqual((await comparisons(second.run)).map((x) => [x.status, x.code]), [['failed', 'queue_unavailable']]);
   });
 
   test('pressing Continue twice, or while another run of the note is going, starts nothing more', async () => {

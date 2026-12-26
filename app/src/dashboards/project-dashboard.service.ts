@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { CLOCK, type AuthUser, type Clock } from '../auth/tokens';
+import { mayReviewAi } from '../changes/approvers';
 import { PG_POOL } from '../db/database.module';
 import { liveRecordSql } from '../history/deleted-sql';
 import { type FinanceSummary, financeSummaryFor } from '../finance/finance.service';
 import { waitingProposals } from '../extraction/extraction.service';
 import { ForecastService } from '../forecast/forecast.service';
 import { ProjectAccess, canReadContent } from '../projects/access.service';
+import { decide } from '../projects/matrix';
 import { neededByPassedSql, overlappingLineSql } from '../resources/line-sql';
 import { LINE_STATUSES, type LineStatus } from '../resources/vocabulary';
 import { COVERAGE_NOTE, type ProjectMeasures, loadProjectMeasures } from './measures';
@@ -29,8 +31,11 @@ export interface ProjectDashboard {
   resources: { byStatus: Record<LineStatus, number>; neededByPassed: number; overlapping: number };
   /** Figures only for financial-detail readers (the Resources tab's finance block). */
   finance: FinanceSummary;
-  /** Proposals waiting for review that the viewer may read (the Proposals tab's badge, 11a spec 6.3); 0 without content access. */
-  proposals: { waiting: number };
+  /**
+   * Proposals waiting for review that the viewer may read, and how many of them the viewer may accept or reject now (the
+   * Proposals tab's badge, 11a spec 6.3); 0 without content access.
+   */
+  proposals: { waiting: number; mayDecide: number };
   computedAt: string;
   coverage: string;
 }
@@ -119,6 +124,9 @@ export class ProjectDashboardService {
     // Every reader of the Overview gets it, counted over every task (plan call 8); a parent's comes with its summary.
     const forecastFinish = ctx.project.isParent === true ? null : await this.forecasts.finishFor(projectId, ctx.today);
 
+    const waiting = canReadContent(ctx) ? await waitingProposals(this.pool, projectId, user.id, ctx.today) : { ai: 0, aiLeft: 0, people: 0, peopleLeft: 0 };
+    const mayReviewPeople = decide({ action: 'proposal.review', roles: ctx.roles, status: ctx.project.status }).allowed;
+
     return {
       measures: { ...measures, forecastFinish },
       invitations,
@@ -127,7 +135,7 @@ export class ProjectDashboardService {
       risks: { significant: risks },
       resources: { byStatus, neededByPassed, overlapping },
       finance: await financeSummaryFor(this.pool, ctx, projectId),
-      proposals: { waiting: canReadContent(ctx) ? await waitingProposals(this.pool, projectId, user.id, ctx.today) : 0 },
+      proposals: { waiting: waiting.ai + waiting.people, mayDecide: (mayReviewAi(ctx).allowed ? waiting.aiLeft : 0) + (mayReviewPeople ? waiting.peopleLeft : 0) },
       computedAt: now.toISOString(),
       coverage: COVERAGE_NOTE,
     };

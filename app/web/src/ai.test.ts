@@ -8,6 +8,7 @@ import {
   addBody,
   afterKeySubmit,
   blockedText,
+  chooseModel,
   connectionBadge,
   emptyAddForm,
   formatMyr,
@@ -111,6 +112,19 @@ test('the key is cleared as the form is submitted, and nothing else is lost', ()
   assert.equal(after.label, 'Primary');
   assert.equal(JSON.stringify(after).includes(key), false);
   assert.deepEqual(replaceBody({ apiKey: ` ${key} `, reason: ' New key ' }), { apiKey: key, reason: 'New key' });
+});
+
+test('the label starts as the approved name of the model and never replaces one the person typed', () => {
+  const model = (id: string, displayName: string) => ({ id, provider: 'openai' as const, modelId: `id-${id}`, displayName, purposes: [], restrictedOk: false });
+  const models = [model('m1', 'Model One'), model('m2', 'Model Two'), model('m3', 'x'.repeat(200))];
+  const first = chooseModel(emptyAddForm(), 'm1', models);
+  assert.equal(first.modelRef, 'm1');
+  assert.equal(first.label, 'Model One');
+  assert.equal(chooseModel(first, 'm2', models).label, 'Model Two', 'an untouched label follows the model');
+  assert.equal(chooseModel({ ...first, label: 'Main AI' }, 'm2', models).label, 'Main AI', 'a typed label stays');
+  assert.equal(chooseModel({ ...first, label: ' ' }, 'm2', models).label, 'Model Two', 'an emptied label is filled again');
+  assert.equal(chooseModel(first, '', models).label, '', 'no model, no label');
+  assert.equal(chooseModel(emptyAddForm(), 'm3', models).label.length, 100, 'a long name is cut to what a label may hold');
 });
 
 test('moving a connection up or down gives the whole order, and stops at the ends', () => {

@@ -12,14 +12,14 @@ const pattern = (...paths: string[]): RegExp => new RegExp(`^/(?:${paths.join('|
 /** Refused with a word on what they do in a real project. Looked at before the lists below. */
 const EXPLAINED: ReadonlyArray<[method: 'GET' | 'CHANGE' | 'ANY', paths: RegExp, message: string]> = [
   ['CHANGE', pattern(
-    'projects/ID/(?:questions|reports)', 'projects/ID/ai/.+', '(?:sources|threads)/ID/summaries', 'threads/ID/(?:analyse|analyse-selected|minutes/draft)', 'notes/ID/versions/\\d+/extractions', 'extractions/ID/(?:continue|review-found)',
+    'projects/ID/(?:questions|reports)', 'projects/ID/ai/.+', '(?:sources|threads)/ID/summaries', 'threads/ID/(?:analyse|analyse-selected|minutes/draft)', 'notes/ID/versions/\\d+/extractions', 'extractions/ID/(?:compare|continue|review-found)',
     'questions/ID/reanswer', 'reports/ID/regenerate',
   ), inReal('AI works on this and shows its sources. The sample shows finished AI results.')],
   ['CHANGE', pattern('projects/ID/(?:invitations(?:/check)?|handover|members|grants|role-requests)', 'invitations/.+'), inReal('this is how you invite people and give them roles.')],
   ['ANY', pattern('projects/ID/imports/(?:template|preview)'), inReal('you can add tasks from an Excel file here.')],
   ['CHANGE', pattern('.+/upload', 'projects/ID/imports(?:/.+)?', 'projects/ID/outputs', 'projects/ID/outputs/ID/versions(?:/\\d+/file)?'), inReal('you can add a file here.')],
   ['ANY', pattern(
-    'projects/ID/export(?:/save)?', 'notes/ID/versions/\\d+/original', 'projects/ID/outputs/ID/versions/\\d+/(?:open|download)', 'reports/ID/versions/\\d+/markdown',
+    'projects/ID/export(?:/save)?', 'notes/ID/versions/\\d+/original', 'projects/ID/outputs/ID/versions/\\d+/(?:open|download)', 'projects/ID/documents/[a-z_]+/versions/\\d+/export', 'reports/ID/versions/\\d+/markdown',
   ), inReal('you can open or download this.')],
   ['ANY', pattern('projects/ID/duplicate'), inReal('you can start a new project as a copy of this one.')],
 ];
@@ -32,10 +32,12 @@ const READ = pattern(
 
 const CHANGE = pattern(
   // The project: details, stages, status and settings.
-  'projects/ID/(?:edit|setup|transition|archive|unarchive|stage|stages(?:/.+)?|settings/(?:finance|analysis)|output-settings|notification-settings(?:/preview)?|holidays(?:/.+)?|approval-policy)',
+  'projects/ID/(?:edit|setup|transition|archive|unarchive|stage|stages(?:/.+)?|settings/(?:finance|analysis)|output-settings|notification-settings(?:/preview)?|holidays(?:/.+)?|approval-policy(?:/pm-review)?)',
+  // The PM guide and the project's documents.
+  'projects/ID/guide/(?:mode|phase|items/[a-z_]+)', 'projects/ID/documents/[a-z_]+/(?:start|versions|restricted|skip|bring-back)',
   // Work: proposals, tasks, dates and records.
   'projects/ID/(?:proposals(?:/authorise-many)?|changes|bulk-changes(?:/check)?|deadline-review|reschedule|closure/.+|lessons(?:/.+)?)',
-  'extractions/ID/items/ID/(?:review|edit|authorise)', 'proposals/ID/[a-z]+', 'changes/(?:batch/)?ID/[a-z]+', 'review-flags/ID/clear', 'records/[a-z]+/ID/[a-z-]+(?:/ID/remove)?',
+  'extractions/ID/items/ID/(?:review|edit|authorise)', 'extractions/ID/groups/ID/(?:settle|separate)', 'proposals/ID/[a-z]+', 'changes/(?:batch/)?ID/[a-z]+', 'review-flags/ID/clear', 'records/[a-z]+/ID/[a-z-]+(?:/ID/remove)?',
   // Notes, discussion and what AI already wrote.
   'projects/ID/(?:notes(?:/submissions)?|threads|feedback)', 'notes/ID/(?:versions(?:/\\d+/meeting-date)?|publish|return)', 'sources/ID/(?:delete|restore)', 'threads/ID/.+', 'messages/ID(?:/[a-z]+)?',
   'audiences/ID(?:/preview)?', 'feedback/ID/status', 'summaries/ID(?:/.+)?', 'reports/ID(?:/(?:share|unshare))?', 'questions/ID/(?:share|hide|unhide)', 'assist-review/[a-z]+/ID/[a-z]+',

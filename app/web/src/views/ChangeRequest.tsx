@@ -167,6 +167,16 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
           <Notice tone="warning" live={false}>{approvalNoticeFor(request)}</Notice>
         </>
       )}
+      {request.kind === 'approve_document' && (
+        <>
+          {request.document && (
+            <p>
+              <strong>{request.document.title}</strong>, version {request.document.versionNo}
+            </p>
+          )}
+          <Notice tone="warning" live={false}>{approvalNoticeFor(request)}</Notice>
+        </>
+      )}
       {rows.length > 0 && (
         <DataTable
           caption="What the change would alter"
@@ -235,6 +245,9 @@ export function ChangeRequestPanel({ request, work, current, onChanged, projectI
           aria-label={mode === 'reject' ? 'Reject this change' : 'Withdraw this change'}
           onSubmit={(e) => void reasoned(e, mode, mode === 'reject' ? 'Rejected.' : 'Withdrawn.')}
         >
+          {mode === 'reject' && request.rejectionEndsProposal && (
+            <p>This rejects the proposal itself, even if the Owner or a Sponsor has approved it. They can still authorise it later.</p>
+          )}
           <label>
             Reason <input required value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>

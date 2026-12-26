@@ -117,7 +117,7 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
   test('a sub-project copies stages, holidays, required approvals, notification and output settings', async () => {
     const parent = await parentProject('active');
     const contributing = await seedDepartment(t.pool, 'Stores');
-    await t.pool.query(`UPDATE projects SET purpose = 'Accredit every programme', planned_end = '2027-06-30', required_approvals = 2 WHERE id = $1`, [parent]);
+    await t.pool.query(`UPDATE projects SET purpose = 'Accredit every programme', planned_end = '2027-06-30', required_approvals = 2, pm_reviews_ai = false WHERE id = $1`, [parent]);
     await t.pool.query(`INSERT INTO project_departments (project_id, department_id) VALUES ($1, $2)`, [parent, contributing]);
     await t.pool.query(`UPDATE project_stages SET status = 'retired', retired_by = $2, retired_at = now() WHERE project_id = $1 AND position = 1`, [parent, ids.pm]);
     await t.pool.query(`INSERT INTO holidays (id, project_id, on_date, name, added_by, added_at) VALUES ($1, $2, '2027-01-04', 'Founders day', $3, now())`, [uuidv7(), parent, ids.pm]);
@@ -141,14 +141,14 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
     const id = made.body.id as string;
     const row = (
       await t.pool.query(
-        `SELECT name, purpose, status, owning_department_id AS dept, to_char(planned_end, 'YYYY-MM-DD') AS "plannedEnd", required_approvals AS approvals,
+        `SELECT name, purpose, status, owning_department_id AS dept, to_char(planned_end, 'YYYY-MM-DD') AS "plannedEnd", required_approvals AS approvals, pm_reviews_ai AS "pmReviews",
                 is_parent AS "isParent", parent_id AS "parentId", stage_template_id = (SELECT stage_template_id FROM projects WHERE id = $2) AS "sameTemplate"
            FROM projects WHERE id = $1`,
         [id, parent],
       )
     ).rows[0];
     assert.deepEqual(row, {
-      name: 'Programme A', purpose: 'Accredit every programme', status: 'draft', dept, plannedEnd: '2027-06-30', approvals: 2,
+      name: 'Programme A', purpose: 'Accredit every programme', status: 'draft', dept, plannedEnd: '2027-06-30', approvals: 2, pmReviews: false,
       isParent: false, parentId: parent, sameTemplate: true,
     });
     assert.deepEqual((await t.pool.query(`SELECT department_id AS d FROM project_departments WHERE project_id = $1`, [id])).rows, [{ d: contributing }]);
@@ -182,7 +182,7 @@ describe('parent projects and sub-projects (D144)', { skip: SKIP_NO_DB }, () => 
       ...(await t.pool.query(`SELECT DISTINCT reason FROM notification_settings_changes WHERE project_id = $1`, [id])).rows,
       ...(await t.pool.query(`SELECT reason FROM project_output_settings_changes WHERE project_id = $1`, [id])).rows,
     ];
-    assert.deepEqual(reasons.map((r) => r.reason), [FROM_PARENT_REASON, FROM_PARENT_REASON, FROM_PARENT_REASON]);
+    assert.deepEqual(reasons.map((r) => r.reason), [FROM_PARENT_REASON, FROM_PARENT_REASON, FROM_PARENT_REASON, FROM_PARENT_REASON]);
     // Its first memberships: the parent's leadership, shared from the parent (D144).
     assert.deepEqual(
       (

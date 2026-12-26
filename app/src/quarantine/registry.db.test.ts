@@ -132,7 +132,8 @@ describe('text registry (spec 7.4)', { skip: SKIP_NO_DB }, () => {
     // Not guards: AFTER triggers that never refuse or change a write, only raise projects.schedule_version (11a.4). They
     // must run during a quarantine write too, since releasing or cleaning a case changes who may see a task.
     const versionOnly = ['tasks_schedule_updated', 'holidays_schedule_changed', 'quarantine_cases_schedule_changed'];
-    const after = (await pool.query<{ name: string }>(`SELECT tgname AS name FROM pg_trigger WHERE tgname = ANY($1) AND (tgtype & 2) = 0`, [versionOnly])).rows.map((r) => r.name);
+    const after = (await pool.query<{ name: string }>(`SELECT t.tgname AS name FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+        WHERE c.relnamespace = 'public'::regnamespace AND t.tgname = ANY($1) AND (t.tgtype & 2) = 0`, [versionOnly])).rows.map((r) => r.name);
     assert.deepEqual(after.sort(), [...versionOnly].sort(), 'the schedule-version triggers run AFTER the write');
     const blind = rows
       .filter((r) => !r.src.includes('kainow_quarantine_writing()') && !versionOnly.includes(r.trigger))

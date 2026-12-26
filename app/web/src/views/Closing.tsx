@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Project, type ProjectSummary } from '../api.ts';
 import { type Readiness, closureSummary } from '../changes.ts';
 import { OUTCOME_LABEL, type ClosureOutcome } from '../projects.ts';
+import { type DocumentState, closingReportNote, documentsHref } from '../documents.ts';
 import { CLOSING_PROMPT } from '../lessons.ts';
 import { DataTable, type Column } from '../ui/DataTable.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
@@ -42,6 +43,8 @@ export interface ClosureView {
   readiness: Readiness & { deliveredAllowed: boolean };
   delegation: { pm: string; pmUserId: string; by: string; reason: string; at: string } | null;
   mayPrepare: boolean;
+  /** A guided project's closing report, while it is not finished. */
+  closingReport?: DocumentState | null;
   /** For a Closed project: what its closure kept outstanding or left unresolved. */
   closedSummary: ClosedSummary | null;
 }
@@ -104,6 +107,7 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
 
   const isOwnerOrSponsor = project.myRoles.some((r) => r === 'owner' || r === 'sponsor');
   const isPm = project.myRoles.includes('pm');
+  const reportNote = closingReportNote(view?.closingReport);
 
   return (
     <>
@@ -132,6 +136,8 @@ export function Closing({ project, act }: { project: Project; act: (work: () => 
             )}
             {isOwnerOrSponsor && <DelegationControl project={project} view={view} run={run} />}
           </Box>
+
+          {reportNote && <Notice tone="warning" live={false}>{reportNote} <a href={documentsHref(project.id, 'closing_report')}>Open the closing report</a></Notice>}
 
           <ItemSection title="Tasks" kind="task" items={view.items.tasks} view={view} project={project} run={run} targets={targets} />
           <ItemSection title="Questions" kind="question" items={view.items.questions} view={view} project={project} run={run} targets={targets} />

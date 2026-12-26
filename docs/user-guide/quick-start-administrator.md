@@ -90,7 +90,8 @@ Look at each **Work rules** box once, before people start:
 | You want to… | Why not, and who can |
 | --- | --- |
 | Read a project's notes, discussion or records | Only people with a role or an Audit or Oversight grant in that project |
-| Authorise proposals | Only the project's Owner or Sponsors |
+| Authorise proposals | Only the project's Owner or Sponsors, and for AI proposals also its Project Manager |
+| Turn off the Project Manager's right to accept AI proposals | Only the project's Owner or a Sponsor, in the project's settings |
 | Give yourself Leadership access or a security grant | Nobody can grant access to themselves; another Administrator can |
 | Change sign-in code length, lockout or session length | They are fixed in this version: codes last 10 minutes, 5 wrong codes lock an account for 30 minutes, a session ends after 30 minutes without use, and in any case after 12 hours |
 

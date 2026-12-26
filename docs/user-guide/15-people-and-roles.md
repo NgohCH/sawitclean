@@ -12,7 +12,7 @@ Everything a person may do in a project comes from the **role** they hold in it.
 
 | Role | What it is for |
 | --- | --- |
-| **Project Manager** | Runs the project day to day. One person at a time. |
+| **Project Manager** | Runs the project day to day. Can accept or reject what the AI proposes, unless the Owner or a Sponsor turns that off. One person at a time. |
 | **Deputy Project Manager** | Helps the Project Manager run the project. There may be several. |
 | **Owner** | Accountable for the project. Approves proposals and changes. One person at a time. |
 | **Sponsor** | Backs the project. Approves proposals and changes, like the Owner. There may be several. |

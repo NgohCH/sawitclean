@@ -20,7 +20,9 @@ import { type ProjectRole, todayUtc8 } from '../projects/membership';
 import { type DueReading, type ReviewerDue, isCalendarDate, readDue } from './due';
 import { partsNeeded } from './parts';
 import { insertParts, liveParts, saveFromParts } from './parts-store';
-import { EXTRACTION_QUEUE, type ExtractionQueue } from './queue';
+import { unstartedComparisons, waitingItems } from './comparison-runner';
+import { comparisonState, openGroups, repeatsOfKept } from './groups';
+import { COMPARISON_QUEUE, type ComparisonQueue, EXTRACTION_QUEUE, type ExtractionQueue } from './queue';
 
 export const AUTHORISED_MESSAGE = 'This proposal has been authorised; its record changes only through an amendment.';
 
@@ -64,6 +66,8 @@ export interface Correction {
   from: { kind: string };
   to: { kind: string };
   reason: string | null;
+  /** From how many repeated proposals the wording was combined; null for any other correction. */
+  combinedFrom: number | null;
 }
 
 /** Fixed role order: the first Active role in it names the editor. */
@@ -96,6 +100,16 @@ function dueReadingOf(row: DueRow, meetingDate: string | null): DueReading {
 }
 
 type DueFields = { dueEarliest?: unknown; dueLatest?: unknown; dueEvent?: unknown; ignoreModelEvent?: unknown };
+
+/** The complete new wording of a proposal, as a reviewer sends it. */
+interface EditInput extends DueFields {
+  sourceVersionId: unknown;
+  text: unknown;
+  owner?: unknown;
+  due?: unknown;
+  kind?: unknown;
+  reason?: unknown;
+}
 
 /** True when an edit body says anything about the due; the four fields are then replaced together. */
 const givesDue = (input: DueFields): boolean =>
@@ -225,17 +239,24 @@ export async function proposalRuns(db: Queryable, projectId: string, userId: str
 }
 
 /**
- * Proposals waiting for review that the viewer may read (the project dashboard's `proposals.waiting`): pending
- * extraction proposals of notes in their notes list and of discussions they may read, plus pending people's proposals. The caller decides whether the
- * viewer may read project content at all.
+ * Proposals waiting for review that the viewer may read (the project dashboard's `proposals`): the AI's, from notes in
+ * their notes list and discussions they may read, and people's. Counted apart, as different people may decide them;
+ * `aiLeft` and `peopleLeft` are without those this viewer has already approved. The caller decides whether the viewer
+ * may read project content at all.
  */
-export async function waitingProposals(db: Queryable, projectId: string, userId: string, today: string): Promise<number> {
+export async function waitingProposals(db: Queryable, projectId: string, userId: string, today: string): Promise<{ ai: number; aiLeft: number; people: number; peopleLeft: number }> {
   const { rows } = await db.query(
-    `SELECT (SELECT count(*) FROM ${LISTED_RUN_ITEMS} AND i.review_status = 'pending')::int
-          + (SELECT count(*) FROM human_proposals h WHERE h.project_id = $1 AND h.review_status = 'pending' AND ${notHeldSql('h')})::int AS n`,
+    `WITH approved AS MATERIALIZED (
+       SELECT cr.target_id FROM change_requests cr JOIN approvals ap ON ap.request_id = cr.id AND ap.version = cr.version AND ap.approver_id = $2
+        WHERE cr.project_id = $1 AND cr.kind = 'authorise_proposal' AND cr.status = 'pending'),
+     ai AS (SELECT count(*)::int AS n, (count(*) FILTER (WHERE i.id NOT IN (SELECT target_id FROM approved)))::int AS left_
+              FROM ${LISTED_RUN_ITEMS} AND i.review_status = 'pending'),
+     people AS (SELECT count(*)::int AS n, (count(*) FILTER (WHERE h.id NOT IN (SELECT target_id FROM approved)))::int AS left_
+                  FROM human_proposals h WHERE h.project_id = $1 AND h.review_status = 'pending' AND ${notHeldSql('h')})
+     SELECT ai.n AS ai, ai.left_ AS "aiLeft", people.n AS people, people.left_ AS "peopleLeft" FROM ai, people`,
     [projectId, userId, today],
   );
-  return rows[0].n as number;
+  return rows[0];
 }
 
 /** A run with proposals still waiting for review and no authorisation waiting for approval (Needs you, D166 item 25). */
@@ -268,6 +289,9 @@ export async function waitingRuns(db: Queryable, projectIds: string[], userId: s
   return rows as WaitingRun[];
 }
 
+/** The longest reason kept on a rejected AI proposal (migration 0054). */
+export const MAX_REJECT_REASON = 500;
+export const REJECT_REASON_TOO_LONG = 'The reason can be at most 500 characters';
 export const SUMMARY_NOT_EVIDENCE = 'A shareable summary is never used as evidence, so it cannot be analysed for proposals.';
 
 @Injectable()
@@ -276,6 +300,7 @@ export class ExtractionService {
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(CLOCK) private readonly now: Clock,
     @Inject(EXTRACTION_QUEUE) private readonly queue: ExtractionQueue,
+    @Inject(COMPARISON_QUEUE) private readonly comparisons: ComparisonQueue,
   ) {}
 
   /** Starts an extraction of one exact version. The worker does the work later; this only records and queues it. */
@@ -407,7 +432,26 @@ export class ExtractionService {
     } finally {
       client.release();
     }
+    await this.sendComparisons(await unstartedComparisons(this.pool, runId));
     return this.getRun(runId);
+  }
+
+  /** Hands comparisons to the worker; false when the queue did not take them all. One it does not take ends as failed; the proposals can be reviewed all the same. */
+  async sendComparisons(ids: string[]): Promise<boolean> {
+    let sent = true;
+    for (const id of ids) {
+      try {
+        await this.comparisons.enqueue(id, { explicit: true });
+      } catch {
+        await this.pool.query(
+          `UPDATE proposal_comparisons SET status = 'failed', failure_code = 'queue_unavailable',
+                  failure_detail = 'The job could not be queued. Nothing was sent or charged.', finished_at = $2 WHERE id = $1 AND status = 'queued'`,
+          [id, this.now()],
+        );
+        sent = false;
+      }
+    }
+    return sent;
   }
 
   /**
@@ -458,11 +502,12 @@ export class ExtractionService {
               COALESCE(e.text, i.text) AS text,
               CASE WHEN e.id IS NULL THEN i.owner ELSE e.owner END AS owner,
               ${DUE_COLUMNS}, i.alternatives,
-              e.id IS NOT NULL AS edited, i.kind AS "originalKind", i.text AS "originalText", i.owner AS "originalOwner", i.due AS "originalDue",
+              e.id IS NOT NULL AS edited, e.id AS "editId", i.kind AS "originalKind", i.text AS "originalText", i.owner AS "originalOwner", i.due AS "originalDue",
               i.quote, i.quote_start AS "quoteStart", i.quote_end AS "quoteEnd",
               i.quote_matches AS "quoteMatches", i.review_status AS "reviewStatus",
               i.chosen_occurrence AS "chosenOccurrence", i.reject_reason AS "rejectReason",
-              i.reviewed_by AS "reviewedBy", i.reviewed_at AS "reviewedAt", ${possibleCopyLabelSql('proposal', 'i.id')},
+              i.reviewed_by AS "reviewedBy", i.reviewed_at AS "reviewedAt", i.reviewed_as AS "reviewedAs",
+              (SELECT ${markedNameSql('vu')} FROM users vu WHERE vu.id = i.reviewed_by) AS "reviewedByName", ${possibleCopyLabelSql('proposal', 'i.id')},
               (SELECT json_build_object('kind', x.kind, 'id', x.id) FROM (
                  SELECT 'task' AS kind, id FROM tasks WHERE origin_item_id = i.id AND depth = 0
                  UNION ALL SELECT 'decision', id FROM decisions WHERE origin_item_id = i.id
@@ -511,7 +556,19 @@ export class ExtractionService {
     const placed = await this.withOccurrences(run.rows[0].sourceVersionId, flagged);
     // A quote whose message is now hidden or deleted reaches no one (the places above carry labels, not text).
     const items2 = placed.map((i) => (i.sourceFlag ? { ...i, quote: null as string | null, quoteMasked: i.sourceFlag } : i));
-    return { run: run.rows[0], source: src.rows[0], items: items2 };
+    const [groups, repeats, comparison] = await Promise.all([
+      waitingItems(this.pool, runId).then((waiting) => openGroups(this.pool, runId, waiting)),
+      repeatsOfKept(this.pool, runId),
+      comparisonState(this.pool, runId),
+    ]);
+    // Taken from the items above, so a held repeat is left out and a hidden passage stays hidden.
+    const shown = new Map(items2.map((i) => [i.id, i]));
+    const alsoSaid = (id: string) =>
+      (repeats.get(id) ?? []).flatMap((itemId) => {
+        const i = shown.get(itemId);
+        return i ? [{ itemId, quote: i.quote as string | null, start: i.quoteStart as number | null, end: i.quoteEnd as number | null }] : [];
+      });
+    return { run: run.rows[0], source: src.rows[0], items: items2.map((i) => ({ ...i, alsoSaid: alsoSaid(i.id) })), groups, comparison };
   }
 
   /**
@@ -523,7 +580,7 @@ export class ExtractionService {
     const out = new Map<string, Correction[]>();
     if (items.length === 0) return out;
     const { rows } = await this.pool.query(
-      `SELECT e.item_id AS "itemId", e.edited_at AS at, u.display_name AS by, e.kind, e.reason, e.text, e.owner, e.due,
+      `SELECT e.item_id AS "itemId", e.edited_at AS at, u.display_name AS by, e.kind, e.reason, e.combined_from AS "combinedFrom", e.text, e.owner, e.due,
               to_char(e.due_earliest, 'YYYY-MM-DD') AS "dueEarliest", to_char(e.due_latest, 'YYYY-MM-DD') AS "dueLatest",
               e.due_event AS "dueEvent", e.ignore_model_event AS "ignoreModelEvent",
               (SELECT m.role FROM memberships m
@@ -562,6 +619,7 @@ export class ExtractionService {
         from: { kind: prev.kind },
         to: { kind: next.kind },
         reason: r.reason ?? null,
+        combinedFrom: r.combinedFrom ?? null,
       });
       out.set(r.itemId, list);
       before.set(r.itemId, next);
@@ -670,13 +728,14 @@ export class ExtractionService {
   /**
    * Approves or rejects one proposal. The reviewer states which exact source version they were looking at;
    * if the proposal belongs to a different one the decision is refused, so a decision can never be
-   * applied to text the reviewer did not see.
+   * applied to text the reviewer did not see. `actedAs` marks what the Project Manager decided as such.
    */
   async review(
     runId: string,
     itemId: string,
     input: { decision: unknown; sourceVersionId: unknown; occurrence?: unknown; reason?: unknown },
     actorUserId: string,
+    actedAs: 'pm' | null,
   ) {
     if (input.decision !== 'approved' && input.decision !== 'rejected') {
       throw new BadRequestException('decision must be "approved" or "rejected"');
@@ -684,33 +743,17 @@ export class ExtractionService {
     if (typeof input.sourceVersionId !== 'string' || input.sourceVersionId === '') {
       throw new BadRequestException('sourceVersionId is required: the version the reviewer was looking at');
     }
-    // The optional reason for a rejection is kept on the item (its own typed text, so quarantine covers it), never in the audit detail.
     if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') throw new BadRequestException('The reason must be text');
     const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
-    if (reason.length > 500) throw new BadRequestException('The reason can be at most 500 characters');
+    if (reason.length > MAX_REJECT_REASON) throw new BadRequestException(REJECT_REASON_TOO_LONG);
     const at = this.now();
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       if (input.decision === 'approved') {
-        await this.approveInTx(client, runId, itemId, input, actorUserId, at);
+        await this.approveInTx(client, runId, itemId, input, actorUserId, at, actedAs);
       } else {
-        await lockPendingAuthorisation(client, 'extraction_item', itemId);
-        const item = await this.lockForReview(client, runId, itemId, input.sourceVersionId);
-        await this.refuseIfAuthorised(client, itemId);
-        await client.query(
-          `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3, reject_reason = $4 WHERE id = $1`,
-          [itemId, actorUserId, at, reason || null],
-        );
-        await writeAudit(client, {
-          at,
-          action: 'proposal.rejected',
-          actorUserId,
-          subjectType: 'extraction_item',
-          subjectId: itemId,
-          detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(reason ? { withReason: true } : {}) },
-        });
-        await rejectPendingAuthorisation(client, 'extraction_item', itemId, actorUserId, at, PROPOSAL_REJECTED_REASON);
+        await this.rejectInTx(client, runId, itemId, { sourceVersionId: input.sourceVersionId, reason }, actorUserId, at, actedAs);
       }
       await client.query('COMMIT');
     } catch (err) {
@@ -721,6 +764,37 @@ export class ExtractionService {
     }
     const view = await this.getRun(runId);
     return { item: view.items.find((i: { id: string }) => i.id === itemId) };
+  }
+
+  /**
+   * Rejects one proposal inside the caller's transaction, ending its pending authorisation. The reason ('' for none) is
+   * kept on the item (its own typed text, so quarantine covers it), never in the audit detail.
+   */
+  async rejectInTx(
+    client: PoolClient,
+    runId: string,
+    itemId: string,
+    input: { sourceVersionId: unknown; reason: string },
+    actorUserId: string,
+    at: Date,
+    actedAs: 'pm' | null,
+  ): Promise<void> {
+    await lockPendingAuthorisation(client, 'extraction_item', itemId);
+    const item = await this.lockForReview(client, runId, itemId, input.sourceVersionId);
+    await this.refuseIfAuthorised(client, itemId);
+    await client.query(
+      `UPDATE extraction_items SET review_status = 'rejected', chosen_occurrence = NULL, reviewed_by = $2, reviewed_at = $3, reject_reason = $4, reviewed_as = $5 WHERE id = $1`,
+      [itemId, actorUserId, at, input.reason || null, actedAs],
+    );
+    await writeAudit(client, {
+      at,
+      action: 'proposal.rejected',
+      actorUserId,
+      subjectType: 'extraction_item',
+      subjectId: itemId,
+      detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, ...(input.reason ? { withReason: true } : {}) },
+    });
+    await rejectPendingAuthorisation(client, 'extraction_item', itemId, actorUserId, at, PROPOSAL_REJECTED_REASON);
   }
 
   /** Locks one item of a finished run for a review decision, checking it is the version the reviewer saw. */
@@ -757,7 +831,8 @@ export class ExtractionService {
 
   /**
    * The approval half of authorising, inside the caller's transaction: the item is locked, its quote and
-   * chosen place and (for an action) its due are checked, and it is marked approved. Returns what was approved.
+   * chosen place and (for an action) its due are checked, and it is marked approved (`reviewedAs`: by the Project
+   * Manager as such). Returns what was approved.
    */
   async approveInTx(
     client: PoolClient,
@@ -766,6 +841,7 @@ export class ExtractionService {
     input: { sourceVersionId: unknown; occurrence?: unknown },
     actorUserId: string,
     at: Date,
+    reviewedAs: 'pm' | null = null,
   ): Promise<ApprovedItem> {
     const item = await this.lockForReview(client, runId, itemId, input.sourceVersionId);
     await this.refuseIfAuthorised(client, itemId);
@@ -789,8 +865,8 @@ export class ExtractionService {
     const approved = await this.approvedItem(client, runId, itemId);
     if (approved.kind === 'action' && approved.due.state === 'needs_date') throw new ConflictException(NEEDS_DATE_MESSAGE);
     await client.query(
-      `UPDATE extraction_items SET review_status = 'approved', reject_reason = NULL, chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = $1`,
-      [itemId, chosen, actorUserId, at],
+      `UPDATE extraction_items SET review_status = 'approved', reject_reason = NULL, chosen_occurrence = $2, reviewed_by = $3, reviewed_at = $4, reviewed_as = $5 WHERE id = $1`,
+      [itemId, chosen, actorUserId, at, reviewedAs],
     );
     await writeAudit(client, {
       at,
@@ -823,15 +899,27 @@ export class ExtractionService {
    * The model's own proposal is kept and returned as `original`. The quote and where it sits never change.
    * A decision made on the old wording is withdrawn: the proposal goes back to review.
    */
-  async edit(
-    runId: string,
-    itemId: string,
-    input: {
-      sourceVersionId: unknown; text: unknown; owner?: unknown; due?: unknown; dueEarliest?: unknown; dueLatest?: unknown; dueEvent?: unknown; ignoreModelEvent?: unknown;
-      kind?: unknown; reason?: unknown;
-    },
-    actorUserId: string,
-  ) {
+  async edit(runId: string, itemId: string, input: EditInput, actorUserId: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (!(await this.editInTx(client, runId, itemId, input, actorUserId, this.now()))) throw new ConflictException('Nothing was changed');
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+    const view = await this.getRun(runId);
+    return { item: view.items.find((i: { id: string }) => i.id === itemId) };
+  }
+
+  /**
+   * edit() inside the caller's transaction; false, with nothing saved, when the wording is already in force. `combinedFrom`:
+   * from how many repeated proposals the wording was made.
+   */
+  async editInTx(client: PoolClient, runId: string, itemId: string, input: EditInput, actorUserId: string, at: Date, combinedFrom: number | null = null): Promise<boolean> {
     if (typeof input.sourceVersionId !== 'string' || input.sourceVersionId === '') {
       throw new BadRequestException('sourceVersionId is required: the version the reviewer was looking at');
     }
@@ -846,115 +934,103 @@ export class ExtractionService {
     const due = cleanWording(input.due, 'due', MAX_PROPOSAL_FIELD, false);
     // The due fields are replaced together; an edit that sends none of them keeps the reviewer's due in force.
     const sentDue = givesDue(input) ? cleanReviewerDue(input) : null;
-    const at = this.now();
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      // A pending authorisation of this item is taken before the item, in the order approving takes them.
-      await client.query(
-        `SELECT id FROM change_requests WHERE target_kind = 'extraction_item' AND target_id = $1 AND status = 'pending' FOR UPDATE`,
-        [itemId],
-      );
-      const found = await client.query(
-        `SELECT i.id, i.source_version_id, i.review_status, r.status AS run_status, i.held_case_id, s.project_id
-           FROM extraction_items i
-           JOIN extraction_runs r ON r.id = i.run_id
-           JOIN source_versions v ON v.id = i.source_version_id
-           JOIN sources s ON s.id = v.source_id
-          WHERE i.id = $1 AND i.run_id = $2 FOR UPDATE OF i`,
-        [itemId, runId],
-      );
-      if (!found.rows[0]) throw new NotFoundException();
-      refuseHeld(found.rows[0]);
-      delete found.rows[0].held_case_id;
-      // Checked after the item lock, so an authorise that committed while we waited is seen.
-      await this.refuseIfAuthorised(client, itemId);
-      // The wording in force is read after the lock, in its own statement, so a concurrent edit is seen.
-      const current = await client.query(
-        `SELECT ${KIND_IN_FORCE} AS kind, COALESCE(e.text, i.text) AS text, CASE WHEN e.id IS NULL THEN i.owner ELSE e.owner END AS owner, ${DUE_COLUMNS}
-           FROM extraction_items i ${LATEST_EDIT} WHERE i.id = $1`,
-        [itemId],
-      );
-      const item = { ...found.rows[0], ...current.rows[0] };
-      if (item.run_status !== 'succeeded') throw new ConflictException('The extraction has not finished');
-      if (item.source_version_id !== input.sourceVersionId) {
-        throw new ConflictException('This proposal is for a different version of the notes than the one you reviewed');
-      }
-      // Every new edit row records the type in force after it; a change of type needs a reason (D130).
-      const kind: ProposalKind = sentKind ?? item.kind;
-      if (kind !== item.kind && reason === null) throw new BadRequestException(REASON_NEEDED);
-      const changed: string[] = (['kind', 'text', 'owner', 'due'] as const).filter((f) => ({ kind, text, owner, due })[f] !== item[f]);
-      const before: FullReviewerDue = {
-        earliest: item.reviewerEarliest ?? null,
-        latest: item.reviewerLatest ?? null,
-        event: item.reviewerEvent ?? null,
-        ignoreModelEvent: item.reviewerIgnoreEvent === true,
-      };
-      const dates = sentDue ?? before;
-      if (
-        before.earliest !== dates.earliest ||
-        before.latest !== dates.latest ||
-        before.event !== dates.event ||
-        before.ignoreModelEvent !== dates.ignoreModelEvent
-      ) {
-        changed.push('due_dates');
-      }
-      if (changed.length === 0) throw new ConflictException('Nothing was changed');
-      await client.query(
-        `INSERT INTO extraction_item_edits (id, item_id, text, owner, due, due_earliest, due_latest, due_event, ignore_model_event, edited_by, edited_at, kind, reason)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [uuidv7(), itemId, text, owner, due, dates.earliest, dates.latest, dates.event, dates.ignoreModelEvent, actorUserId, at, kind, reason],
-      );
-      if (item.review_status !== 'pending') {
-        await client.query(
-          `UPDATE extraction_items SET review_status = 'pending', reject_reason = NULL, chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL WHERE id = $1`,
-          [itemId],
-        );
-      }
-      // Approvals were given on the old wording: a pending authorisation is set aside and starts again (spec §3.3).
-      const superseded = await client.query(
-        `UPDATE change_requests SET status = 'superseded', decided_by = $2, decided_at = $3
-          WHERE target_kind = 'extraction_item' AND target_id = $1 AND status = 'pending' RETURNING id, project_id`,
-        [itemId, actorUserId, at],
-      );
-      for (const r of superseded.rows) {
-        await writeAudit(client, {
-          at,
-          action: 'change.superseded',
-          actorUserId,
-          subjectType: 'change_request',
-          subjectId: r.id,
-          detail: { projectId: r.project_id, itemId },
-        });
-      }
-      // The audit trail names what changed, never the wording itself.
-      await writeAudit(client, {
-        at,
-        action: 'proposal.edited',
-        actorUserId,
-        subjectType: 'extraction_item',
-        subjectId: itemId,
-        detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, changed },
-      });
-      // The correction itself (D130): who, which project and which fields, in the history's own words; never the
-      // wording or the reason.
-      const fields = [...new Set(changed.map((f) => (f === 'kind' ? 'type' : f === 'due_dates' ? 'due' : f)))];
-      await writeAudit(client, {
-        at,
-        action: 'proposal.corrected',
-        actorUserId,
-        subjectType: 'extraction_item',
-        subjectId: itemId,
-        detail: { projectId: item.project_id, runId, fields },
-      });
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw err;
-    } finally {
-      client.release();
+    // A pending authorisation of this item is taken before the item, in the order approving takes them.
+    await client.query(
+      `SELECT id FROM change_requests WHERE target_kind = 'extraction_item' AND target_id = $1 AND status = 'pending' FOR UPDATE`,
+      [itemId],
+    );
+    const found = await client.query(
+      `SELECT i.id, i.source_version_id, i.review_status, r.status AS run_status, i.held_case_id, s.project_id
+         FROM extraction_items i
+         JOIN extraction_runs r ON r.id = i.run_id
+         JOIN source_versions v ON v.id = i.source_version_id
+         JOIN sources s ON s.id = v.source_id
+        WHERE i.id = $1 AND i.run_id = $2 FOR UPDATE OF i`,
+      [itemId, runId],
+    );
+    if (!found.rows[0]) throw new NotFoundException();
+    refuseHeld(found.rows[0]);
+    delete found.rows[0].held_case_id;
+    // Checked after the item lock, so an authorise that committed while we waited is seen.
+    await this.refuseIfAuthorised(client, itemId);
+    // The wording in force is read after the lock, in its own statement, so a concurrent edit is seen.
+    const current = await client.query(
+      `SELECT ${KIND_IN_FORCE} AS kind, COALESCE(e.text, i.text) AS text, CASE WHEN e.id IS NULL THEN i.owner ELSE e.owner END AS owner, ${DUE_COLUMNS}
+         FROM extraction_items i ${LATEST_EDIT} WHERE i.id = $1`,
+      [itemId],
+    );
+    const item = { ...found.rows[0], ...current.rows[0] };
+    if (item.run_status !== 'succeeded') throw new ConflictException('The extraction has not finished');
+    if (item.source_version_id !== input.sourceVersionId) {
+      throw new ConflictException('This proposal is for a different version of the notes than the one you reviewed');
     }
-    const view = await this.getRun(runId);
-    return { item: view.items.find((i: { id: string }) => i.id === itemId) };
+    // Every new edit row records the type in force after it; a change of type needs a reason (D130).
+    const kind: ProposalKind = sentKind ?? item.kind;
+    if (kind !== item.kind && reason === null) throw new BadRequestException(REASON_NEEDED);
+    const changed: string[] = (['kind', 'text', 'owner', 'due'] as const).filter((f) => ({ kind, text, owner, due })[f] !== item[f]);
+    const before: FullReviewerDue = {
+      earliest: item.reviewerEarliest ?? null,
+      latest: item.reviewerLatest ?? null,
+      event: item.reviewerEvent ?? null,
+      ignoreModelEvent: item.reviewerIgnoreEvent === true,
+    };
+    const dates = sentDue ?? before;
+    if (
+      before.earliest !== dates.earliest ||
+      before.latest !== dates.latest ||
+      before.event !== dates.event ||
+      before.ignoreModelEvent !== dates.ignoreModelEvent
+    ) {
+      changed.push('due_dates');
+    }
+    if (changed.length === 0) return false;
+    await client.query(
+      `INSERT INTO extraction_item_edits (id, item_id, text, owner, due, due_earliest, due_latest, due_event, ignore_model_event, edited_by, edited_at, kind, reason, combined_from)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [uuidv7(), itemId, text, owner, due, dates.earliest, dates.latest, dates.event, dates.ignoreModelEvent, actorUserId, at, kind, reason, combinedFrom],
+    );
+    if (item.review_status !== 'pending') {
+      await client.query(
+        `UPDATE extraction_items SET review_status = 'pending', reject_reason = NULL, chosen_occurrence = NULL, reviewed_by = NULL, reviewed_at = NULL, reviewed_as = NULL WHERE id = $1`,
+        [itemId],
+      );
+    }
+    // Approvals were given on the old wording: a pending authorisation is set aside and starts again (spec §3.3).
+    const superseded = await client.query(
+      `UPDATE change_requests SET status = 'superseded', decided_by = $2, decided_at = $3
+        WHERE target_kind = 'extraction_item' AND target_id = $1 AND status = 'pending' RETURNING id, project_id`,
+      [itemId, actorUserId, at],
+    );
+    for (const r of superseded.rows) {
+      await writeAudit(client, {
+        at,
+        action: 'change.superseded',
+        actorUserId,
+        subjectType: 'change_request',
+        subjectId: r.id,
+        detail: { projectId: r.project_id, itemId },
+      });
+    }
+    // The audit trail names what changed, never the wording itself.
+    await writeAudit(client, {
+      at,
+      action: 'proposal.edited',
+      actorUserId,
+      subjectType: 'extraction_item',
+      subjectId: itemId,
+      detail: { runId, sourceVersionId: item.source_version_id, previousStatus: item.review_status, changed },
+    });
+    // The correction itself (D130): who, which project and which fields, in the history's own words; never the
+    // wording or the reason.
+    const fields = [...new Set(changed.map((f) => (f === 'kind' ? 'type' : f === 'due_dates' ? 'due' : f)))];
+    await writeAudit(client, {
+      at,
+      action: 'proposal.corrected',
+      actorUserId,
+      subjectType: 'extraction_item',
+      subjectId: itemId,
+      detail: { projectId: item.project_id, runId, fields },
+    });
+    return true;
   }
 }

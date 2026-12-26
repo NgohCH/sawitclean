@@ -1,7 +1,7 @@
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { api, type Project } from '../api.ts';
 import { openerSelector } from '../focusReturn.ts';
-import type { ManageAction } from '../manage.ts';
+import { type ManageAction, missingDocumentsWarning } from '../manage.ts';
 import { type ClosureOutcome, OUTCOME_LABEL, type TransitionOption } from '../projects.ts';
 import { Button, ButtonLink } from '../ui/Button.tsx';
 import type { ProjectStage } from '../ui/stages.ts';
@@ -9,6 +9,7 @@ import { DelegationControl, type ClosureView } from './Closing.tsx';
 import { type Act, ArchiveForm } from './ProjectAccessPanels.tsx';
 import { Box } from '../ui/Box.tsx';
 import { DateField } from '../ui/DateField.tsx';
+import { Notice } from '../ui/Notice.tsx';
 
 /** The form key "Edit details" opens with; the Manage actions use their own keys. */
 export const EDIT_DETAILS = 'edit-details';
@@ -124,6 +125,11 @@ function TransitionForm({ project, option, act, onDone }: { project: Project; op
   const choices = activeStages(project);
   const [stage, setStage] = useState(choices.find((s) => s.name === project.stage?.stage)?.name ?? choices[0]?.name ?? '');
 
+  // Only going Active from Draft or Planned: resuming and reopening never warn.
+  const starting = option.to === 'active' && (project.status === 'draft' || project.status === 'planned');
+  const warning = starting ? missingDocumentsWarning(project.missingDocuments ?? []) : null;
+  const needsReason = option.needs.reason || warning !== null;
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const ok = await act(
@@ -134,6 +140,7 @@ function TransitionForm({ project, option, act, onDone }: { project: Project; op
           outcome: option.needs.outcome ? outcome || null : null,
           objectivesMet: false,
           stage: option.needs.stage ? stage : null,
+          ...(warning ? { withoutDocuments: true } : {}),
         }),
       `${option.label}: done.`,
     );
@@ -165,12 +172,14 @@ function TransitionForm({ project, option, act, onDone }: { project: Project; op
           </select>
         </label>
       )}
+      {warning && <Notice tone="warning" live={false}>{warning}</Notice>}
       <label>
-        Reason{option.needs.reason ? '' : ' (optional)'}
-        <textarea rows={2} required={option.needs.reason} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {warning ? 'Reason for going ahead' : `Reason${option.needs.reason ? '' : ' (optional)'}`}
+        <textarea rows={2} required={needsReason} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="decision">
-        <Button type="submit" variant="main">{option.label}</Button>
+        <Button type="submit" variant="main">{warning ? 'Make Active anyway' : option.label}</Button>
+        {warning && <a href={`#/projects/${project.id}/documents`}>Go to Documents</a>}
         <Button onClick={() => onDone(false)}>Cancel</Button>
       </div>
     </form>

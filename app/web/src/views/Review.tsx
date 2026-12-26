@@ -1,21 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { QuarantineNote, ReportSecret } from './ReportSecret.tsx';
-import { ApiError, api, type Item, type Kind, type Project, type Run } from '../api.ts';
+import { ApiError, api, type Comparison, type Group, type Item, type Kind, type Project, type Run } from '../api.ts';
 import { FeedbackButton } from './Feedback.tsx';
 import { AuthoriseForm, type Person } from './AuthoriseForm.tsx';
 import { ProjectCalendarProvider } from './ProjectCalendar.tsx';
 import { ChangeRequestPanel, pendingAuthorisation, useRequests } from './ChangeRequest.tsx';
-import { waitingLine, type RequestView } from '../changes.ts';
+import { aiApproversLine, waitingLine, type RequestView } from '../changes.ts';
 import { type AlreadyAuthorised, alreadyAuthorisedLine } from '../authoriseMany.ts';
 import { plural } from '../format.ts';
 import { KINDS, correctionLine, kindWord, needsReason, originalLine, setAsideWarning } from '../ui/corrections.ts';
-import { REVIEW_STATUS_LABEL } from '../records.ts';
-import { canMarkByOffset, evidenceView, occurrenceChoiceText } from '../discussion.ts';
+import { REVIEW_STATUS_LABEL, reviewMark } from '../records.ts';
+import { canMarkByOffset, occurrenceChoiceText } from '../discussion.ts';
 import { cardForKey, keysHint, mayAct, mayTakeFocus, openingSelection, reviewOwnsKey, stepCard } from '../reviewKeys.ts';
 import { buildSegments, contextAround, markedSpan } from '../segments.ts';
-import { placeLink, recordHref } from '../proposalLinks.ts';
+import { recordHref } from '../proposalLinks.ts';
 import { useFocusItem } from './useFocusItem.ts';
-import { type EditFields, blocksApproval, dueLine, editFormFrom, formatDay } from '../due.ts';
+import { type EditFields, blocksApproval, dueLine, editFormFrom, meetingDateLine } from '../due.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/Empty.tsx';
 import { Notice } from '../ui/Notice.tsx';
@@ -24,12 +24,17 @@ import { StatusLabel } from '../ui/StatusLabel.tsx';
 import type { Meaning } from '../ui/meanings.ts';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { DateField } from '../ui/DateField.tsx';
+import { type Draft, carryDrafts, comparisonLine, firstChoice, foundNothing, holdGroups, mayLookForRepeats, refusalText, rowsOf, settleBody, settledText, tallyText } from '../proposalGroups.ts';
+import { AlsoSaid, ProposalGroup } from './ProposalGroup.tsx';
+import { Evidence, NOT_IN_NOTES, WordingFields } from './ProposalParts.tsx';
 
 interface RunView {
   projectId: string;
   run: Run;
   source: { sourceId: string; title: string; versionNo: number; sourceKind: string; threadId: string | null; opens?: boolean };
   items: Item[];
+  groups: Group[];
+  comparison: Comparison;
   /** What this viewer may do here; note says why approving is not open to them, when it is not. */
   permissions: { approve: boolean; reject: boolean; edit: boolean; note: string | null };
 }
@@ -53,6 +58,14 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   const [editing, setEditing] = useState<(EditFields & { id: string; focusDue: boolean; kind: Kind; reason: string }) | null>(null);
   // Below 900 px the notes open in their own view: the proposal whose passage is being shown there.
   const [sourceFor, setSourceFor] = useState<string | null>(null);
+  // A repeat whose passage was chosen under the proposal kept instead of it; it shows while that proposal is selected.
+  const [repeat, setRepeat] = useState<{ under: string; id: string } | null>(null);
+  const [mayLook, setMayLook] = useState(false);
+  // Groups arrived while a form was open in the list; they are asked for again once it is closed.
+  const [held, setHeld] = useState(false);
+  // The combined wordings being edited, by group; and what became of those whose group was replaced or went.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [draftNotes, setDraftNotes] = useState<{ id: string; text: string; focus: boolean }[]>([]);
   // The meeting date being typed, while the banner's input is open.
   const [meetingInput, setMeetingInput] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -71,6 +84,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     api.get<{ hoursPerDay?: number }>(`/projects/${view.projectId}/records`).then((r) => setHoursPerDay(r.hoursPerDay ?? 8), () => undefined);
     api.get<{ project: Project }>(`/projects/${view.projectId}`).then(
       (r) => {
+        setMayLook(mayLookForRepeats(r.project));
         const live = r.project.memberships.filter((m) => m.state === 'active' || m.state === 'scheduled');
         setPeople([...new Map(live.map((m) => [m.userId, { userId: m.userId, displayName: m.displayName, email: m.email }])).values()]);
       },
@@ -79,26 +93,39 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   }, [view?.projectId]);
 
   // A refusal or a "someone else got there first" that belongs to one proposal, shown at its card (M10, H1).
-  const [cardNote, setCardNote] = useState<{ id: string; tone: 'error' | 'warning'; text: string } | null>(null);
+  const [cardNote, setCardNote] = useState<{ id: string; tone: 'error' | 'warning'; text: string; focus?: boolean } | null>(null);
+  const clearNotes = useCallback(() => {
+    setCardNote(null);
+    setDraftNotes([]);
+  }, []);
+  const cards = useRef(new Map<string, HTMLElement>());
+  /** Whether a form of any kind is open in the list, but for the rows of the proposals named. */
+  const formOpen = useCallback((except: string[] = []) => [...cards.current].some(([id, card]) => !except.includes(id) && card.querySelector('form, .edit-form') !== null), []);
+  /** Every whole answer about the run comes in here, so no group ever takes away a card in which someone is writing. `acting`: the group it is about. */
+  const receive = useCallback((fresh: Partial<RunView>, acting?: Group) => {
+    const hold = formOpen(acting?.memberIds);
+    setHeld(hold);
+    setView((v) => {
+      const next = { ...v, ...fresh } as RunView;
+      return v && hold ? holdGroups(v, next, acting?.id ?? null) : next;
+    });
+  }, [formOpen]);
   /**
    * A 409 means the proposal changed under this reviewer (another reviewer acted first): the run is read again so the
    * card shows where it now stands, and the refusal is shown at the card rather than at the top of the page (M10).
    */
   const refusedAtCard = useCallback(
-    async (id: string, e: unknown, fallback: string) => {
+    async (id: string, e: unknown, fallback: string, focus = false) => {
       if (e instanceof ApiError && e.status === 409) {
-        setCardNote({ id, tone: 'error', text: e.message });
         reloadRequests();
-        try {
-          setView(await api.get<RunView>(`/extractions/${runId}`));
-        } catch {
-          // The card keeps what it showed; the refusal is still beside it.
-        }
+        const fresh = await api.get<RunView>(`/extractions/${runId}`).catch(() => null);
+        if (fresh) receive(fresh);
+        setCardNote({ id, tone: 'error', text: refusalText(e.message, fresh !== null), focus });
         return;
       }
       setError(e instanceof ApiError ? e.message : fallback);
     },
-    [runId, reloadRequests],
+    [runId, reloadRequests, receive],
   );
 
   /** Authorise one proposal into its record; on success reload the run so the card shows it. */
@@ -106,17 +133,18 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     async (item: Item, body: Record<string, unknown>) => {
       if (!view) return false;
       setError(null);
-      setCardNote(null);
+      clearNotes();
       try {
         const r = await api.post<{ record?: { kind: string }; request?: RequestView; delivered?: boolean; alreadyAuthorised?: AlreadyAuthorised }>(`/extractions/${runId}/items/${item.id}/authorise`, {
           sourceVersionId: view.run.sourceVersionId,
           occurrence: item.quoteMatches > 1 ? pick[item.id] : undefined,
+          editId: item.editId,
           ...body,
         });
-        setView(await api.get<RunView>(`/extractions/${runId}`));
+        receive(await api.get<RunView>(`/extractions/${runId}`));
         setAuthorising(null);
         reloadRequests();
-        if (r.request) setNotice(`${waitingLine(r.request)}. Another Owner or Sponsor can approve it from this proposal.`);
+        if (r.request) setNotice(`${waitingLine(r.request)}. ${aiApproversLine(r.request)}`);
         else if (r.alreadyAuthorised) {
           // Someone else got there first (H1): say who, and that these choices were not applied. The card links to it.
           const line = alreadyAuthorisedLine(r.alreadyAuthorised, meId);
@@ -125,15 +153,14 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         } else setNotice(r.delivered === false ? 'Authorised. The invitation email was not sent; send it again from People.' : `Authorised: a ${r.record?.kind ?? 'record'} is now on the Work tab.`);
         return true;
       } catch (e) {
-        await refusedAtCard(item.id, e, 'It was not authorised. Try again.');
+        await refusedAtCard(item.id, e, 'It was not authorised. Try again.', true);
         return false;
       }
     },
-    [view, runId, pick, reloadRequests, meId, refusedAtCard],
+    [view, runId, pick, reloadRequests, meId, refusedAtCard, receive, clearNotes],
   );
   const root = useRef<HTMLDivElement>(null);
   const marks = useRef(new Map<string, HTMLElement>());
-  const cards = useRef(new Map<string, HTMLElement>());
   const sourceBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -151,15 +178,16 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   const saveMeeting = useCallback(async () => {
     if (!view || meetingInput === null) return;
     setError(null);
+    clearNotes();
     try {
       await api.post(`/notes/${view.source.sourceId}/versions/${view.source.versionNo}/meeting-date`, { meetingDate: meetingInput });
-      setView(await api.get<RunView>(`/extractions/${runId}`));
+      receive(await api.get<RunView>(`/extractions/${runId}`));
       setMeetingInput(null);
       setNotice('Saved. The due dates were worked out again from this meeting date.');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'The meeting date was not saved. Try again.');
     }
-  }, [view, meetingInput, runId]);
+  }, [view, meetingInput, runId, receive, clearNotes]);
 
   const items = view?.items ?? [];
   // A discussion transcript is shown with hidden and deleted messages masked, so its quote offsets no longer fit the text: no passage is marked there.
@@ -169,6 +197,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     [text, items, pick, offsetsFit],
   );
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const numberOf = (id: string) => items.findIndex((i) => i.id === id) + 1;
+  const groups = view?.groups ?? [];
+  const rows = rowsOf(items, groups);
+  const rowIds = rows.map((r) => ('group' in r ? r.members[0].id : r.item.id));
+  /** The row a proposal is in: a group goes by its first member. */
+  const rowOf = (id: string | null) => rows.flatMap((r) => ('group' in r && r.members.some((m) => m.id === id) ? [r.members[0].id] : []))[0] ?? id;
 
   // The address is followed once, when the run is there or the address changes; whatever the reader does after that stands.
   const moved = useRef(false);
@@ -177,7 +211,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   useEffect(() => {
     if (!loaded) return;
     moved.current = false;
-    setSelected((cur) => openingSelection(items.map((i) => i.id), focusId, cur).selected);
+    // A group that opens with its combined wording chosen shows the passage that wording is based on.
+    const opens = groups.find((g) => g.memberIds[0] === items[0]?.id && firstChoice(g) !== null && view.permissions.reject)?.anchorId ?? null;
+    setSelected((cur) => openingSelection(items.map((i) => i.id), focusId, cur ?? opens).selected);
     // Only opening the address moves the reader; later refreshes of the run do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId, loaded]);
@@ -197,18 +233,36 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
   const select = useCallback((id: string, scrollSource: boolean) => {
     moved.current = true;
     setSelected(id);
+    setRepeat(null);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const behavior = reduce ? 'auto' : 'smooth';
     if (scrollSource) marks.current.get(id)?.scrollIntoView({ block: 'center', behavior });
     else cards.current.get(id)?.scrollIntoView({ block: 'nearest', behavior });
   }, []);
+  /** The passage of a repeat, shown from the proposal kept instead of it. */
+  const showRepeat = (under: string, id: string) => {
+    select(id, true);
+    setSelected(under);
+    setRepeat({ under, id });
+  };
+  /** Below 900 px: the notes in their own view, at a passage, with the way back to the row it was opened from. */
+  const openNotes = (from: string, passage: string) => {
+    setSelected(from);
+    setRepeat(passage === from ? null : { under: from, id: passage });
+    setSourceFor(from);
+    requestAnimationFrame(() => {
+      const mark = marks.current.get(passage);
+      sourceBox.current?.focus({ preventScroll: true });
+      (mark ?? sourceBox.current)?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    });
+  };
 
   const decide = useCallback(
     async (item: Item, decision: 'approved' | 'rejected', reason?: string) => {
       if (!view || saving.has(item.id)) return;
       setSaving((s) => new Set(s).add(item.id));
       setError(null);
-      setCardNote(null);
+      clearNotes();
       try {
         const r = await api.post<{ item: Item }>(`/extractions/${runId}/items/${item.id}/review`, {
           decision,
@@ -231,7 +285,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         });
       }
     },
-    [view, saving, runId, pick, refusedAtCard],
+    [view, saving, runId, pick, refusedAtCard, clearNotes],
   );
 
   const saveEdit = useCallback(async () => {
@@ -240,7 +294,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     const before = view.items.find((i) => i.id === id);
     setSaving((s) => new Set(s).add(id));
     setError(null);
-    setCardNote(null);
+    clearNotes();
     try {
       const r = await api.post<{ item: Item }>(`/extractions/${runId}/items/${id}/edit`, {
         sourceVersionId: view.run.sourceVersionId,
@@ -272,20 +326,116 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
         return next;
       });
     }
-  }, [view, editing, saving, runId, reloadRequests, refusedAtCard]);
+  }, [view, editing, saving, runId, reloadRequests, refusedAtCard, clearNotes]);
 
   /** j and k: the card moved to has the focus as well as the selection. */
   const moveTo = useCallback(
     (id: string) => {
       moved.current = true;
-      setSelected(id);
       const card = cards.current.get(id);
+      // A group says which of its passages it shows.
+      const passage = card?.dataset.passage ?? id;
+      setSelected(passage);
+      setRepeat(null);
       card?.focus({ preventScroll: true });
       card?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-      showPassage(id);
+      showPassage(passage);
     },
     [showPassage],
   );
+
+  const setDraft = (groupId: string, draft: Draft | null) =>
+    setDrafts(({ [groupId]: _was, ...rest }) => (draft ? { ...rest, [groupId]: draft } : rest));
+  // Whatever answer took the group of an open edit away, what was typed moves to the group that replaced it, or its loss is said.
+  useLayoutEffect(() => {
+    const mayReview = view?.permissions.reject ?? false;
+    const moved = carryDrafts(drafts, groups, mayReview);
+    if (!moved) return;
+    setDrafts(moved.drafts);
+    // A refusal says first why; it has the focus already.
+    const note = (text: string) => (d: Draft) => ({ id: d.base, text, focus: !cardNote?.focus });
+    setDraftNotes([
+      ...moved.carried.map(note('The group was made again while you were editing. What you typed is still here: check it, then press Keep again.')),
+      ...moved.lost.map(note(mayReview ? 'The group changed while you were editing its combined wording. What you typed was not saved.' : 'You can no longer decide on these proposals. Your edit was not saved.')),
+    ]);
+  });
+
+  // The row to focus once an answer about a group is drawn; and the row that has the focus, which moves with its proposal when groups arrive or end.
+  const focusNext = useRef<string | null>(null);
+  const focusedRow = useRef<{ id: string; card: HTMLElement } | null>(null);
+  useEffect(() => {
+    if (focusNext.current) {
+      const card = cards.current.get(focusNext.current);
+      focusNext.current = null;
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    } else if (document.activeElement === document.body && focusedRow.current && !focusedRow.current.card.isConnected) {
+      cards.current.get(focusedRow.current.id)?.focus({ preventScroll: true });
+    }
+    const at = [...cards.current].find(([, card]) => card.contains(document.activeElement));
+    focusedRow.current = at ? { id: at[0], card: at[1] } : null;
+  });
+
+  // While Kainow looks for repeats, or groups wait for a form to close, the page asks again.
+  const latest = useRef(view);
+  latest.current = view;
+  const looking = view?.comparison.state === 'looking';
+  useEffect(() => {
+    if (!looking && !held) return;
+    const t = setInterval(async () => {
+      if (formOpen()) return;
+      const before = latest.current;
+      const fresh = await api.get<RunView>(`/extractions/${runId}`).catch(() => null);
+      if (!fresh || (fresh.comparison.state === 'looking' && !held) || latest.current !== before || formOpen()) return;
+      receive(fresh);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [looking, held, runId, receive, formOpen]);
+
+  const editingCombined = Object.keys(drafts).length > 0;
+  const look = async () => {
+    if (looking || editingCombined || saving.has(runId)) return;
+    setSaving((s) => new Set(s).add(runId));
+    setError(null);
+    setNotice(null);
+    try {
+      receive(await api.post<Partial<RunView>>(`/extractions/${runId}/compare`));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'The search for repeats did not start. Try again.');
+      // Someone else may have asked already, or the request ended at once.
+      const fresh = await api.get<RunView>(`/extractions/${runId}`).catch(() => null);
+      if (fresh) receive(fresh);
+    } finally {
+      setSaving((s) => new Set([...s].filter((x) => x !== runId)));
+    }
+  };
+
+  /** What a reviewer does with a group: the fresh list, what happened, and the focus on `next`. */
+  const onGroup = async (group: Group, act: 'settle' | 'separate', body: unknown, next: string, said: string) => {
+    if (saving.has(group.id)) return;
+    setSaving((s) => new Set(s).add(group.id));
+    setError(null);
+    clearNotes();
+    setNotice(null);
+    try {
+      const r = await api.post<Partial<RunView>>(`/extractions/${runId}/groups/${group.id}/${act}`, body);
+      focusNext.current = next;
+      setDraft(group.id, null);
+      receive(r, group);
+      setSelected(next);
+      setRepeat(null);
+      setNotice(said);
+    } catch (e) {
+      const stale = e instanceof ApiError && e.status === 409;
+      const fresh = stale ? await api.get<RunView>(`/extractions/${runId}`).catch(() => null) : null;
+      if (stale) reloadRequests();
+      if (fresh) receive(fresh, group);
+      // Drawn at the row that holds the proposal now, which may no longer be a group.
+      setCardNote({ id: next, tone: 'error', text: e instanceof ApiError ? refusalText(e.message, !stale || fresh !== null) : 'It was not saved. Try again.', focus: stale });
+    } finally {
+      setSaving((s) => new Set([...s].filter((x) => x !== group.id)));
+    }
+  };
 
   /** r and the Reject button: open the reject form for one proposal, with the focus in its Reason box. */
   const openReject = useCallback((id: string) => {
@@ -309,26 +459,36 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       if (!reviewOwnsKey(e.target as HTMLElement | null, root.current, document.body, document.querySelector('.ask-panel') !== null)) return;
       const focused = [...cards.current].find(([, card]) => card.contains(e.target as Node))?.[0] ?? null;
       if (e.key === 'j' || e.key === 'k') {
-        const to = stepCard(e.key, items.map((i) => i.id), focused, selected);
+        const to = stepCard(e.key, rowIds, rowOf(focused), rowOf(selected));
         if (to) moveTo(to);
         return;
       }
       const id = cardForKey(focused, selected);
       const current = id ? byId.get(id) : undefined;
-      if (!current || !view) return;
+      // A group is decided with its own buttons.
+      if (!current || !view || groups.some((g) => g.memberIds.includes(current.id))) return;
       const its = { hasRecord: current.record !== null && current.record !== undefined, waiting: pendingAuthorisation(requests, current.id) !== undefined, saving: saving.has(current.id) };
       if (e.key === 'a' && mayAct({ ...its, allowed: view.permissions.approve, ready: canApprove(current, pick) })) { setRejecting(null); setAuthorising(current.id); }
       else if (e.key === 'r' && mayAct({ ...its, allowed: view.permissions.reject, ready: current.reviewStatus !== 'rejected' })) openReject(current.id);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [items, byId, selected, moveTo, openReject, pick, view, requests, saving]);
+  });
 
   if (error && !view) return <Notice tone="error">{error}</Notice>;
   if (!view) return <p className="loading">Loading</p>;
 
   const counts = { pending: 0, approved: 0, rejected: 0 };
   for (const i of items) counts[i.reviewStatus]++;
+  const marked = repeat && repeat.under === selected ? repeat.id : selected;
+  const searchLine = [comparisonLine(view.comparison), foundNothing(view.comparison, groups) && 'No repeats found.'].filter(Boolean).join(' ');
+  // At the row of its proposal; one no longer listed is told at the top, with the focus, as its row went.
+  const cardNotice = (at: (id: string) => boolean) => (
+    <>
+      {cardNote && at(cardNote.id) && <Notice tone={cardNote.tone} role="alert" focusRef={cardNote.focus || !byId.has(cardNote.id) ? takeFocus : undefined}>{cardNote.text}</Notice>}
+      {draftNotes.filter((n) => at(n.id)).map((n) => <Notice key={n.id} tone="warning" role="alert" focusRef={n.focus ? takeFocus : undefined}>{n.text}</Notice>)}
+    </>
+  );
   const status = (id: string) => byId.get(id)?.reviewStatus ?? 'pending';
 
   return (
@@ -341,7 +501,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       <div className="row">
         <h2>Review proposals</h2>
         <p className="tally" aria-live="polite">
-          {counts.pending} to review, {counts.approved} approved, {counts.rejected} rejected
+          {tallyText(counts, groups.length)}
         </p>
       </div>
       <p className="meta">
@@ -352,6 +512,14 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
       {incompleteText(view.run.parts) && <Notice tone="warning" live={false}>{incompleteText(view.run.parts)}</Notice>}
       {missing && <Notice tone="warning">That proposal is not in this run.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
+      {mayLook && (counts.pending >= 2 || looking) && (
+        <p className="look-for-repeats">
+          <Button aria-disabled={looking || editingCombined} aria-describedby="look-hint" onClick={() => void look()}>Look for repeats</Button>
+          <span id="look-hint" className="hint">{editingCombined && !looking ? 'You are editing a combined wording. Keep it or cancel the edit first.' : 'Uses some of the AI allowance. The note is not read again.'}</span>
+        </p>
+      )}
+      {cardNotice((id) => !byId.has(id))}
+      <StatusRegion>{searchLine && <p className="meta">{searchLine}</p>}</StatusRegion>
       <StatusRegion>{notice && <Notice tone="success" live={false}>{notice}</Notice>}</StatusRegion>
       {items.length > 0 && (
       <div className={`meeting-date${view.run.meetingDateSource === 'none' ? ' needs-date' : ''}`}>
@@ -375,7 +543,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
           </form>
         ) : (
           <p>
-            Meeting date: {formatDay(view.run.meetingDate as string)} ({view.run.meetingDateSource === 'reviewer' ? 'you entered it' : 'from the notes'}){' '}
+            {meetingDateLine(view.run)}{' '}
             {view.permissions.edit && (
               <Button type="button" variant="quiet" size="small" onClick={() => setMeetingInput(view.run.meetingDate ?? '')}>Change</Button>
             )}
@@ -387,7 +555,33 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
 
       <div className="split review-split">
         <section aria-label="Proposals" className="proposals">
-          {items.map((item, n) => (
+          {rows.map((row) => {
+            if ('group' in row) {
+              const { group, members } = row;
+              const ids = members.map((m) => m.id);
+              return (
+                <ProposalGroup
+                  key={group.id}
+                  group={group} members={members} numberOf={numberOf} total={items.length} run={view.run} projectId={view.projectId} source={view.source}
+                  pick={pick} selected={selected} mayReview={view.permissions.reject} saving={saving.has(group.id)}
+                  searching={looking || saving.has(runId)} draft={drafts[group.id]}
+                  note={cardNotice((id) => ids.includes(id))}
+                  cardRef={(el) => ids.forEach((id) => (el ? cards.current.set(id, el) : cards.current.delete(id)))}
+                  onFocusIn={(id) => { moved.current = true; setSelected(id); }}
+                  onPassage={(id) => select(id, true)}
+                  onNotes={(id) => openNotes(id, id)}
+                  onDraft={(d) => {
+                    setDraft(group.id, d);
+                    if (!d) setDraftNotes((notes) => notes.filter((n) => !ids.includes(n.id)));
+                  }}
+                  onSettle={(keep, combined) => void onGroup(group, 'settle', settleBody(view.run.sourceVersionId, members, keep, combined), keep, settledText(numberOf(keep), members.length))}
+                  onSeparate={(id) => void onGroup(group, 'separate', id ? { itemId: id } : { all: true }, id ?? ids[0], id ? `Proposal ${numberOf(id)} was taken out of the group.` : 'The group was ended. Its proposals are back in the list.')}
+                />
+              );
+            }
+            const { item } = row;
+            const n = numberOf(item.id);
+            return (
             <article
               key={item.id}
               id={`item-${item.id}`}
@@ -408,7 +602,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     <span aria-hidden="true">✎ </span>Changed by a person
                   </span>
                 )}
-                <span className="meta proposal-place">{n + 1} of {items.length}</span>
+                <span className="meta proposal-place">{n} of {items.length}</span>
               </p>
               <button className="proposal-main" onClick={() => select(item.id, true)}>
                 <span className="kind">{kindWord(item.kind)}</span>
@@ -418,17 +612,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               <Button
                 type="button"
                 variant="quiet" size="small" className="narrow-only"
-                onClick={() => {
-                  setSelected(item.id);
-                  setSourceFor(item.id);
-                  requestAnimationFrame(() => {
-                    const mark = marks.current.get(item.id);
-                    sourceBox.current?.focus({ preventScroll: true });
-                    (mark ?? sourceBox.current)?.scrollIntoView({ block: 'center', behavior: 'auto' });
-                  });
-                }}
+                onClick={() => openNotes(item.id, item.id)}
               >
-                Show in the notes<span className="visually-hidden">: proposal {n + 1} of {items.length}</span>
+                Show in the notes<span className="visually-hidden">: proposal {n} of {items.length}</span>
               </Button>
               <QuarantineNote text={item.quarantineLabel} />
               {(() => {
@@ -477,7 +663,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               {editing?.id === item.id ? (
                 <form
                   className="edit-form correction-panel"
-                  aria-label={`Edit/Correct proposal ${n + 1} of ${items.length}`}
+                  aria-label={`Edit/Correct proposal ${n} of ${items.length}`}
                   onSubmit={(e) => {
                     e.preventDefault();
                     void saveEdit();
@@ -491,46 +677,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Wording
-                    <textarea required rows={3} maxLength={2000} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
-                  </label>
-                  <label>
-                    Owner
-                    <input maxLength={200} value={editing.owner} onChange={(e) => setEditing({ ...editing, owner: e.target.value })} />
-                  </label>
-                  <label>
-                    Due, as worded
-                    <input maxLength={200} value={editing.due} onChange={(e) => setEditing({ ...editing, due: e.target.value })} />
-                  </label>
-                  <fieldset className="due-dates">
-                    <legend>Due dates (a range is fine; the latest day is the deadline)</legend>
-                    <DateField
-                      label="Earliest date"
-                      autoFocus={editing.focusDue}
-                      value={editing.dueEarliest}
-                      onChange={(e) => setEditing({ ...editing, dueEarliest: e.target.value, dueEvent: '' })}
-                    />
-                    <DateField label="Latest date (leave blank for one day)" value={editing.dueLatest} onChange={(e) => setEditing({ ...editing, dueLatest: e.target.value, dueEvent: '' })} />
-                    <label>
-                      Or waits on an event
-                      <input
-                        maxLength={200}
-                        value={editing.dueEvent}
-                        onChange={(e) => setEditing({ ...editing, dueEvent: e.target.value, dueEarliest: '', dueLatest: '' })}
-                      />
-                    </label>
-                    {item.dueEvent && (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={editing.ignoreModelEvent}
-                          onChange={(e) => setEditing({ ...editing, ignoreModelEvent: e.target.checked })}
-                        />{' '}
-                        The event the AI named (“{item.dueEvent}”) does not apply
-                      </label>
-                    )}
-                  </fieldset>
+                  <WordingFields value={editing} onChange={(next) => setEditing({ ...editing, ...next })} modelEvent={item.dueEvent} focus={editing.focusDue ? 'date' : undefined} />
                   <label>
                     {needsReason(item.kind, editing.kind) ? 'Reason (needed because the type changes)' : 'Reason (optional)'}
                     <textarea
@@ -573,34 +720,18 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     setEditing({ id: item.id, ...editFormFrom(item), focusDue: false, kind: item.kind, reason: '' });
                   }}
                 >
-                  Edit/Correct this<span className="visually-hidden"> proposal {n + 1} of {items.length}</span>
+                  Edit/Correct this<span className="visually-hidden"> proposal {n} of {items.length}</span>
                 </Button>
               )}
-              {(() => {
-                const ev = evidenceView({ quote: item.quote, quoteMasked: item.quoteMasked, sourceFlag: item.sourceFlag, discussionEvidence: item.discussionEvidence }, view.source.opens === false ? undefined : view.projectId);
-                const place = placeLink(view.projectId, view.source, item, pick[item.id]);
-                return (
-                  ev.kind === 'quote' && (
-                    <>
-                      <blockquote>{ev.quote}</blockquote>
-                      {ev.flag && <Notice tone="warning" live={false}>{ev.flag}</Notice>}
-                      {item.quoteChanged && <Notice tone="warning" live={false}>{item.quoteChanged}</Notice>}
-                      {ev.from && <p className="meta">{ev.href ? <a href={ev.href}>{ev.from}</a> : ev.from}</p>}
-                      {!ev.from && place && (
-                        <p className="meta">
-                          <a href={place.href}>
-                            {place.exact ? 'Open this passage in its source' : 'Open the source'}
-                            <span className="visually-hidden">: proposal {n + 1} of {items.length}</span>
-                          </a>
-                        </p>
-                      )}
-                    </>
-                  )
-                );
-              })()}
+              <Evidence item={item} place={`${n} of ${items.length}`} projectId={view.projectId} source={view.source} pick={pick[item.id]} />
+              <AlsoSaid
+                item={item} byId={byId} numberOf={numberOf} total={items.length} projectId={view.projectId} source={view.source} canMark={offsetsFit && text !== null}
+                onPassage={(id) => showRepeat(item.id, id)}
+                onNotes={(id) => openNotes(item.id, id)}
+              />
               <ReportSecret projectId={view.projectId} kind="proposal" id={item.id} label="this proposal" />
               {item.quoteMatches === 0 && (
-                <Notice tone="warning" live={false}>This quote is not in the notes. The model may have made it up, so it cannot be approved.</Notice>
+                <Notice tone="warning" live={false}>{NOT_IN_NOTES}</Notice>
               )}
               {item.quoteMatches > 1 && text !== null && (
                 <fieldset className={`chooser${(item.chosenOccurrence ?? pick[item.id]) === undefined ? ' needs-choice' : ''}`}>
@@ -619,6 +750,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                           onChange={() => {
                             setPick((p) => ({ ...p, [item.id]: n }));
                             setSelected(item.id);
+                            setRepeat(null);
                             requestAnimationFrame(() => marks.current.get(item.id)?.scrollIntoView({ block: 'center', behavior: 'auto' }));
                           }}
                         />
@@ -648,7 +780,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                     <>
                     <StatusLabel meaning="ok" word={STATUS_LABEL.approved} />{' '}
                     <a href={recordHref(view.projectId, item.record)}>
-                      Authorised: open the {item.record.kind}<span className="visually-hidden"> from proposal {n + 1} of {items.length}</span>
+                      Authorised: open the {item.record.kind}<span className="visually-hidden"> from proposal {n} of {items.length}</span>
                     </a>
                     </>
                   ) : (
@@ -664,6 +796,7 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 ) : (
                   <StatusLabel meaning={REVIEW_MEANING[item.reviewStatus]} word={STATUS_LABEL[item.reviewStatus]} />
                 )}
+                {reviewMark(item) && <span className="meta">{reviewMark(item)}</span>}
                 {item.reviewStatus === 'rejected' && item.rejectReason && <span className="meta reject-reason">Rejected: {item.rejectReason}</span>}
                 <FeedbackButton projectId={view.projectId} targetKind="proposal" targetId={item.id} label="Flag this proposal" />
                 {view.permissions.approve && !item.record && !pendingAuthorisation(requests, item.id) && (
@@ -684,14 +817,14 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 </Button>
                 )}
               </div>
-              {cardNote?.id === item.id && <Notice tone={cardNote.tone} role="alert">{cardNote.text}</Notice>}
+              {cardNotice((id) => id === item.id)}
               {!item.record && pendingAuthorisation(requests, item.id) && (
                 <ChangeRequestPanel
                   request={pendingAuthorisation(requests, item.id) as RequestView}
                   onChanged={(m) => {
                     setNotice(m);
                     reloadRequests();
-                    api.get<RunView>(`/extractions/${runId}`).then(setView, () => undefined);
+                    api.get<RunView>(`/extractions/${runId}`).then((fresh) => receive(fresh), () => undefined);
                   }}
                 />
               )}
@@ -728,7 +861,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
               )}
               {authorising === item.id && !pendingAuthorisation(requests, item.id) && (
                 <ProjectCalendarProvider projectId={view.projectId}>
+                {/* Another wording starts the form again, so an old owner or due is not authorised with it. */}
                 <AuthoriseForm
+                  key={item.editId}
                   kind={item.kind}
                   text={item.text}
                   owner={item.owner}
@@ -743,7 +878,8 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                 </ProjectCalendarProvider>
               )}
             </article>
-          ))}
+            );
+          })}
         </section>
 
         <section aria-label="Source text" className="source-pane">
@@ -760,8 +896,8 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                       else if (!marks.current.has(id)) marks.current.set(id, el);
                     }
                   }}
-                  className={`passage passage-${status(s.ids.includes(selected ?? '') ? (selected as string) : s.ids[0])}${s.ids.includes(selected ?? '') ? ' is-selected' : ''}`}
-                  onClick={() => select(s.ids.includes(selected ?? '') ? (selected as string) : s.ids[0], false)}
+                  className={`passage passage-${status(s.ids.includes(marked ?? '') ? (marked as string) : s.ids[0])}${s.ids.includes(marked ?? '') ? ' is-selected' : ''}`}
+                  onClick={() => select(s.ids.includes(marked ?? '') ? (marked as string) : s.ids[0], false)}
                 >
                   {s.text}
                 </mark>
@@ -779,11 +915,12 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
                   requestAnimationFrame(() => {
                     const card = cards.current.get(id);
                     card?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-                    card?.querySelector<HTMLElement>('.proposal-main')?.focus();
+                    // In a group: the choice or the wording of the proposal itself.
+                    (document.getElementById(`item-${id}`) ?? card)?.querySelector<HTMLElement>('.proposal-main, input')?.focus();
                   });
                 }}
               >
-                Back to proposal {items.findIndex((i) => i.id === sourceFor) + 1} of {items.length}
+                Back to proposal {numberOf(sourceFor)} of {items.length}
               </Button>
             </p>
           )}
@@ -792,6 +929,9 @@ export function Review({ runId, focusId, meId }: { runId: string; focusId?: stri
     </div>
   );
 }
+
+/** A message that takes the focus as it appears. */
+const takeFocus = (el: HTMLDivElement | null) => el?.focus();
 
 function canApprove(item: Item, pick: Record<string, number>): boolean {
   if (blocksApproval(item)) return false;

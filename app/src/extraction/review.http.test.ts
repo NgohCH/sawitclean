@@ -230,8 +230,10 @@ describe('reviewing proposals', { skip: SKIP_NO_DB }, () => {
     });
 
     await pool.query(`DELETE FROM memberships WHERE project_id = $1 AND role = 'owner'`, [projectId]);
-    const reviewRefusal = 'Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active.';
-    assert.deepEqual(await perms(), { approve: false, reject: false, edit: true, note: reviewRefusal });
+    const reviewRefusal = 'Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active.';
+    assert.deepEqual(await perms(), {
+      approve: false, reject: true, edit: true, note: 'The project is missing a required role, so proposals cannot be approved until it is repaired.',
+    }, 'the Project Manager reviews too');
 
     await pool.query(`UPDATE projects SET status = 'deferred' WHERE id = $1`, [projectId]);
     assert.deepEqual(await perms(), { approve: false, reject: false, edit: false, note: reviewRefusal });

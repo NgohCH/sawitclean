@@ -10,7 +10,7 @@ const run = (over: Partial<Run> = {}): Run => ({
 
 test('before the first run: only a long note says how it is read and that each part costs', () => {
   assert.equal(longNoteHint(1), null);
-  assert.equal(longNoteHint(6), 'This note is long. Kainow will read it in about 6 parts. Each part uses some of the AI allowance.');
+  assert.equal(longNoteHint(6), 'This note is long. Kainow will read it in about 6 parts. Each part, and looking for repeats, uses some of the AI allowance.');
 });
 
 test('the state of a run: a note read whole says what it always said', () => {

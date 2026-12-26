@@ -27,7 +27,7 @@ Nothing the AI writes counts until a person authorises it. AI proposals always c
 An authorised task links back to its proposal, and the proposal links to the passage in the notes or the message it came from. Changes to approved work are proposed and approved too, and every change is kept in the record's **History**. Nothing is silently overwritten.
 
 **3. What you can see and do follows your role.**
-Your role in a project decides what you can do there: a Member, for example, works on their own tasks, while only an Owner or a Sponsor authorises proposals. Being an Enterprise Administrator does **not** let you read a project's content: Administrators run Kainow, they do not see inside projects unless they also hold a role there.
+Your role in a project decides what you can do there: a Member, for example, works on their own tasks, while an Owner or a Sponsor authorises proposals. The Project Manager can also accept what the AI proposes, unless the Owner or a Sponsor turns that off. Being an Enterprise Administrator does **not** let you read a project's content: Administrators run Kainow, they do not see inside projects unless they also hold a role there.
 
 **4. The project's state decides what can change.**
 A project in **Draft** is being set up; in **Active**, work happens; in **Deferred** or **Closed**, it is read-only except for a few repair and review actions. When Kainow refuses something, the project's state is often the reason.
@@ -39,7 +39,7 @@ Everyone in a project holds one of these roles. In a small team (fewer than seve
 | Role | What they do | Who appoints them |
 | --- | --- | --- |
 | **Member** | Does the work assigned to them: starts, blocks and completes their own tasks, proposes things, takes part in discussion. | The Project Manager, the Owner or a Sponsor |
-| **Project Manager** | Runs the project day to day: adds notes and runs the AI, invites people, keeps tasks moving, prepares reviews. Exactly one per project. | An Enterprise Administrator, the Owner or a Sponsor (the person who creates a project becomes its first Project Manager, except for the organisation's very first project) |
+| **Project Manager** | Runs the project day to day: adds notes and runs the AI, accepts or rejects what the AI proposes, invites people, keeps tasks moving, prepares reviews. Exactly one per project. | An Enterprise Administrator, the Owner or a Sponsor (the person who creates a project becomes its first Project Manager, except for the organisation's very first project) |
 | **Deputy Project Manager** | Helps the Project Manager with most day-to-day work, such as moving tasks, reopening them and moderating discussion. Optional, and there can be several. | The Project Manager, the Owner or a Sponsor |
 | **Owner** | Is accountable for the project. **Authorises proposals** and approves changes. At most one per project. | An Enterprise Administrator |
 | **Sponsor** | Sponsors the project. **Authorises proposals** and approves changes, like the Owner. There can be several. | An Enterprise Administrator or the Owner |
@@ -92,7 +92,7 @@ Inside a project, the AI spending meter may also appear in the top bar, showing 
 - **Home** greets you with number boxes, charts and short lists: **Needs you** (what is overdue, waiting for your review or decision, blocked, or due soon), **My tasks** and **My projects**. Every number opens the list behind it, and you can arrange the page yourself.
 
 - **My tasks** lists your tasks in every project, overdue first, as a board or by project or by due date.
-- **Reviews** lists everything waiting for your review or decision: for an Owner or Sponsor, proposals to authorise; changes to approve, minutes to publish, answered questions to confirm.
+- **Reviews** lists everything waiting for your review or decision: for an Owner or Sponsor, proposals to authorise; for a Project Manager, the AI's proposals; changes to approve, minutes to publish, answered questions to confirm.
 - **Projects** lists your current projects and, under **History**, Deferred and Closed ones. **New project** is here too.
 
 ### Inside a project

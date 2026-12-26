@@ -204,4 +204,54 @@ describe('the approval policy', { skip: SKIP_NO_DB }, () => {
     const versions = (await t.pool.query(`SELECT count(*)::int AS n FROM change_request_versions WHERE request_id = $1`, [req])).rows[0].n;
     assert.equal(versions, 1);
   });
+
+  describe('the Project Manager and AI proposals', () => {
+    const path = () => `/projects/${projectId}/approval-policy`;
+    const set = (who: Client, allowed: unknown, reason = 'We decide these') => who.request('POST', `${path()}/pm-review`, { allowed, reason });
+    const column = async () => (await t.pool.query(`SELECT pm_reviews_ai AS on FROM projects WHERE id = $1`, [projectId])).rows[0].on as boolean;
+
+    test('on by default; the Owner turns it off with a reason, also while projects may not set their own count', async () => {
+      const before = (await owner.request('GET', path())).body;
+      assert.deepEqual([before.pmReviewsAi, before.mayEditPmReview, before.mayEdit], [true, true, false]);
+      assert.equal((await pm.request('GET', path())).body.mayEditPmReview, false);
+      const r = await set(owner, false);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual([r.body.pmReviewsAi, await column()], [false, false]);
+      assert.deepEqual(
+        r.body.history.map((h: Record<string, unknown>) => [h.field, h.oldValue, h.newValue, h.reason, h.pendingChoice, h.actor]),
+        [['pm_reviews_ai', 'true', 'false', 'We decide these', null, 'owner']],
+      );
+      const audit = (await t.pool.query(`SELECT actor_user_id AS actor, subject_id AS subject, detail FROM audit_events WHERE action = 'approval_policy.pm_review_changed'`)).rows;
+      assert.deepEqual(audit, [{ actor: ids.owner, subject: projectId, detail: { from: true, to: false } }]);
+    });
+
+    test('a Sponsor may too, and saving the same value writes nothing', async () => {
+      ids.sponsor = await seedUser(t.pool, 'sponsor@example.org');
+      await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'sponsor', '2026-11-01')`, [uuidv7(), projectId, ids.sponsor]);
+      const sponsor = await t.signIn('sponsor@example.org');
+      assert.equal((await set(sponsor, true)).body.history.length, 0);
+      assert.equal((await set(sponsor, false)).status, 200);
+      assert.equal((await set(sponsor, false)).body.history.length, 1);
+      assert.equal((await t.pool.query(`SELECT 1 FROM audit_events WHERE action = 'approval_policy.pm_review_changed'`)).rowCount, 1);
+    });
+
+    test('a reason and a yes or no are needed', async () => {
+      assert.equal((await set(owner, false, ' ')).status, 400);
+      assert.equal((await set(owner, 'false')).status, 400);
+      assert.equal(await column(), true);
+    });
+
+    test('nobody else may: Project Manager, Deputy, Member, or an Administrator without a role', async () => {
+      ids.deputy = await seedUser(t.pool, 'deputy@example.org');
+      await t.pool.query(`INSERT INTO memberships (id, project_id, user_id, role, starts_on) VALUES ($1, $2, $3, 'deputy_pm', '2026-11-01')`, [uuidv7(), projectId, ids.deputy]);
+      for (const who of [pm, await t.signIn('deputy@example.org'), await t.signIn('ann@example.org')]) {
+        const r = await set(who, false);
+        assert.deepEqual([r.status, r.body.message], [403, 'Only an Owner or Sponsor can say whether the Project Manager may accept and reject AI proposals.']);
+      }
+      const count = await admin.request('POST', path(), { required: 2, reason: 'x', pending: 'keep' });
+      assert.equal((await set(admin, false)).status, count.status);
+      assert.ok([403, 404].includes(count.status), String(count.status));
+      assert.equal(await column(), true);
+    });
+  });
 });

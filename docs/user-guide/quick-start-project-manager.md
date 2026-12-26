@@ -2,9 +2,9 @@
 
 *For Project Managers and Deputy Project Managers. About fifteen minutes to read.*
 
-The Project Manager runs the project day to day. You set it up, bring people in, add notes, have the AI find proposals, keep the work moving and prepare reviews. You do **not** authorise proposals yourself unless you are also the Owner or a Sponsor (possible in a small team).
+The Project Manager runs the project day to day. You set it up, bring people in, add notes, have the AI find proposals, keep the work moving and prepare reviews. You can accept, edit or reject what the **AI** proposes, unless the Owner or a Sponsor has turned that off. You do **not** authorise what **people** propose, or imported tasks, unless you are also the Owner or a Sponsor (possible in a small team).
 
-A **Deputy Project Manager** helps with the day-to-day work: adding notes and having the AI read them, moving and reopening tasks, moderating discussion and preparing deadline reviews. A Deputy **cannot** invite or appoint people, move the project from one status to another, correct an AI proposal or give a meeting date. Steps that are for the Project Manager only say so.
+A **Deputy Project Manager** helps with the day-to-day work: adding notes and having the AI read them, moving and reopening tasks, moderating discussion and preparing deadline reviews. A Deputy **cannot** invite or appoint people, move the project from one status to another, correct, accept or reject an AI proposal, or give a meeting date. Steps that are for the Project Manager only say so.
 
 If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) first. Then try it on the [sample project](05-projects.md#the-sample-project), as the Project Manager: read the minutes, check what AI proposed and send a **Reschedule**. Nothing you do there is real.
 
@@ -15,7 +15,8 @@ If you have not yet, read [Kainow in ten minutes](01-kainow-in-ten-minutes.md) f
 1. Open **Projects** in the side menu and choose **New project**.
 2. Fill in **Name**, **Purpose**, **Owning department**, any **Contributing departments (optional)**, the **Type of project** (it decides the project's stages; **General** is the default) and, if you know it, the **Planned end (optional)**.
 3. Tick **Parent of sub-projects** only for work that repeats the same checklist across many teams, such as programmes or branches. This cannot be changed later.
-4. Choose **Create project**.
+4. Under **PM guide**, choose **Simplified** if you would like a checklist, or **No guide**. Only you and your Deputies see it.
+5. Choose **Create project**.
 
 You become its Project Manager. The project starts as a **Draft**.
 
@@ -65,12 +66,15 @@ On the **Overview** tab, under **Change the project**:
 > **Why:** the project is missing one of the three required people.\
 > **What to do:** invite or appoint whoever the message names, then try again.
 
+With the PM guide on, start with the **charter**: why the project exists, its objectives and who decides. Open it from the **PM guide** tab, write it, and ask the Owner or a Sponsor to approve it. The **scope statement** comes next. If you make the project Active without them, Kainow asks for a reason. See [Documents and the PM guide](27-documents-and-pm-guide.md).
+
 ## 4. Add notes and let the AI find proposals
 
 1. Choose **Add notes** at the top of the project page. **Paste text** or **Upload a file** (TXT, Markdown, Word or a PDF with selectable text).
 2. Open the note. Under **Proposals from this version**, choose **Find decisions and actions**. Kainow sends this version to the AI, which takes about a minute.
 3. Open the review. Check that each proposal says what the quoted passage says. If the notes give dates like "by 12 December" without a year, the Project Manager gives the meeting date so Kainow can work out the due dates.
 4. Where a proposal is wrong, the Project Manager (not a Deputy), the Owner or a Sponsor chooses **Edit/Correct this** to fix its type, wording, owner or due date. The AI's original is kept, and the correction is shown as **Changed by a person**.
+5. If the note says the same thing more than once, Kainow shows the proposals as a group. Keep one and reject the others in one step. If you see no groups, you can choose **Look for repeats**. See [Repeats](08-proposals-and-authorising.md#repeats).
 
 Members' submitted notes wait for you to review and publish them. They appear in **Reviews**.
 
@@ -80,7 +84,11 @@ Members' submitted notes wait for you to review and publish them. They appear in
 
 ## 5. Get proposals authorised
 
-Proposals are authorised by the **Owner or a Sponsor**. New proposals appear in their **Reviews** and **Needs you**, and on the project's **Proposals** tab (its number shows how many). Once authorised, each task appears on the **Work** tab with its assignee and due date.
+**What the AI proposes, you can accept yourself.** The project must be Planned or Active. Open the review from your **Reviews**, check the proposal against the notes, then choose **Authorise** or **Reject**. The record then says **Accepted by the Project Manager**, so everyone can see who decided. If the project needs two approvals, yours counts as one. If the Owner or a Sponsor has turned this off, you can still edit AI proposals, and they accept them.
+
+**What people propose, and imported tasks, the Owner or a Sponsor authorises.** This includes what you propose yourself.
+
+Proposals waiting for them appear in their **Reviews** and **Needs you**, and on the project's **Proposals** tab. Once authorised, each task appears on the **Work** tab with its assignee and due date.
 
 If someone named in the notes is not yet in the project, the person authorising can invite them by email from the Authorise form. The task waits, marked as awaiting membership, until they accept.
 
@@ -106,7 +114,8 @@ The **Work** tab shows the tasks as a board: **Not started**, **In progress**, *
 
 | You want to… | Who can |
 | --- | --- |
-| Authorise proposals, approve changes, accept a risk | The Owner or a Sponsor (you too, if you also hold one of those roles) |
+| Authorise what people propose or imported tasks, approve changes, accept a risk | The Owner or a Sponsor (you too, if you also hold one of those roles) |
+| Turn on or off your right to accept AI proposals | The Owner or a Sponsor |
 | Appoint the Owner | An Enterprise Administrator |
 | Close the project | The Owner or a Sponsor, or the Project Manager (not a Deputy) if they have allowed it |
 | Change the owning department | An Enterprise Administrator |
@@ -116,4 +125,4 @@ More of these are in [Rules you will meet](rules-you-will-meet.md).
 
 ## Where to read more
 
-[Projects](05-projects.md) · [Inside a project](06-inside-a-project.md) · [People and roles](15-people-and-roles.md) · [Notes and minutes](11-notes-and-minutes.md) · [Proposals and authorising](08-proposals-and-authorising.md) · [Tasks and subtasks](07-tasks-and-subtasks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [Resources and budget](16-resources-and-budget.md) · [Outputs and exports](17-outputs-and-exports.md) · [Project settings](18-project-settings.md) · [A project's life](19-project-lifecycle.md) · [Parent projects and sub-projects](20-sub-projects.md)
+[Projects](05-projects.md) · [Inside a project](06-inside-a-project.md) · [People and roles](15-people-and-roles.md) · [Notes and minutes](11-notes-and-minutes.md) · [Proposals and authorising](08-proposals-and-authorising.md) · [Tasks and subtasks](07-tasks-and-subtasks.md) · [Timeline and Gantt](14-timeline-and-gantt.md) · [Resources and budget](16-resources-and-budget.md) · [Outputs and exports](17-outputs-and-exports.md) · [Documents and the PM guide](27-documents-and-pm-guide.md) · [Project settings](18-project-settings.md) · [A project's life](19-project-lifecycle.md) · [Parent projects and sub-projects](20-sub-projects.md)

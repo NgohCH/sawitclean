@@ -5,6 +5,7 @@
  */
 import { api } from './api.ts';
 import { formatDay } from './format.ts';
+import type { HistoryKind } from './manage.ts';
 import type { ProjectRole, ProjectStatus } from './projects.ts';
 import { markOfField, personLabel } from './person.ts';
 
@@ -199,3 +200,18 @@ export const revokeDeletionDelegation = (projectId: string, reason: string) => a
 export function flagSentence(decision: { id: string | null; statement: string; status: string }): string {
   return decision.id === null ? 'The decision this depends on is now a deleted record' : `“${decision.statement}” is now ${decision.status}`;
 }
+
+/** What the table says when the chosen kind has no rows: the old History box's words where it had them. */
+const EMPTY: Record<HistoryKind | 'all', string> = {
+  all: 'None.',
+  Status: 'None yet. The project was created as a Draft.',
+  Stage: 'None.',
+  Deletion: 'Nothing has been deleted or restored.',
+  Import: 'None.',
+  Document: 'None.',
+  Proposal: 'None.',
+};
+
+/** `eventsFailed`: the imports, skipped documents and proposals could not be read, so "None." would be untrue of them and of the whole list. */
+export const historyEmptyText = (kind: HistoryKind | 'all', eventsFailed: boolean): string =>
+  eventsFailed && (kind === 'all' || kind === 'Import' || kind === 'Document' || kind === 'Proposal') ? 'Could not be loaded.' : EMPTY[kind];

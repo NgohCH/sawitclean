@@ -299,9 +299,9 @@ export function filenameFromDisposition(header: string | null | undefined, fallb
   return plain ? plain[1] : fallback;
 }
 
-/** The notice an approval request shows: the server's own for an output approval, else the spec's exact words. */
+/** The notice an approval request shows: the server's own for an output or document approval, else the spec's exact words. */
 export function approvalNoticeFor(request: { kind: string; notice?: string | null }): string | null {
-  if (request.kind !== 'approve_output') return null;
+  if (request.kind !== 'approve_output' && request.kind !== 'approve_document') return null;
   return request.notice && request.notice.trim() ? request.notice : APPROVAL_NOTICE;
 }
 

@@ -16,7 +16,7 @@ import { PageHeader } from '../ui/PageHeader.tsx';
 import { StatusLabel } from '../ui/StatusLabel.tsx';
 import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { InlineForm, errText } from './ContractForms.tsx';
-import { saveBlob } from './Contracts.tsx';
+import { saveBlob } from '../saveBlob.ts';
 
 const CANT_READ = 'This file can no longer be read. If you have changed it since you chose it, choose it again.';
 const FIXES_FILE = 'contracts-to-fix.xlsx';

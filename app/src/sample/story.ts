@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { formatMessageTime, splitPassages } from '../assist/passages';
 import { uuidv7 } from '../common/uuid7';
+import { type DocumentDef, definition } from '../documents/catalogue';
 import { todayUtc8 } from '../projects/membership';
 import { GENERAL_TEMPLATE_ID } from '../projects/stage-templates';
 
@@ -155,6 +156,7 @@ export async function writeCopy(pool: Pool, now: Date, sessions: CopySessions): 
     rows.add('projects', {
       id: projectId, name: 'Library refurbishment', purpose: 'Refurbish the main library: new shelving, carpet and lighting, while the library stays open.',
       owning_department_id: facilities, planned_end: day(30), status: 'active', created_by: pm, created_at: ago(30), stage_template_id: GENERAL_TEMPLATE_ID,
+      guide_mode: 'simplified', guide_set_at: ago(30),
     });
     rows.add('project_departments', { project_id: projectId, department_id: departments.get('Learning Services') });
     const stages = (await c.query<{ name: string; substages: string[] }>('SELECT name, substages FROM stage_template_stages WHERE template_id = $1 ORDER BY position', [GENERAL_TEMPLATE_ID])).rows;
@@ -389,6 +391,42 @@ export async function writeCopy(pool: Pool, now: Date, sessions: CopySessions): 
     for (const [kind, who, days, detail] of [['submitted', mei, 3, { origin: 'upload', format: 'md' }], ['registered', pm, 2, {}], ['approval_requested', pm, 1, { requestId: approval, versionNo: 1 }]] as const) {
       rows.add('output_events', { id: id(), output_id: outputId, version_id: outputVersion, kind, actor_id: who, at: ago(days), detail: json(detail) });
     }
+
+    // --- What the project agreed in writing, before it went Active. The closing report is not started. ---
+    const agreed = (key: 'charter' | 'scope', written: Record<string, string[]>, minutes: number): void => {
+      const [documentId, versionId] = [id(), id()];
+      const def = definition(key) as DocumentDef;
+      const [startedAt, askedAt, approvedAt] = [ago(30, minutes), ago(30, minutes + 90), ago(30, minutes + 300)];
+      rows.add('project_documents', { id: documentId, project_id: projectId, key, sections: json(def.sections), created_by: pm, created_at: startedAt });
+      const request = id();
+      rows.add('change_requests', { id: request, project_id: projectId, kind: 'approve_document', target_kind: 'document_version', target_id: versionId, required_approvals: 1, submitted_by: pm, submitted_at: askedAt, status: 'authorised', decided_by: owner, decided_at: approvedAt });
+      rows.add('change_request_versions', { request_id: request, version: 1, terms: json({ key, versionNo: 1 }), reason: null, author_id: pm, at: askedAt });
+      rows.add('approvals', { id: id(), request_id: request, version: 1, approver_id: owner, at: approvedAt });
+      const body = def.sections.map((s) => `## ${s.heading}\n\n${written[s.heading].join('\n')}`).join('\n\n');
+      rows.add('project_document_versions', { id: versionId, document_id: documentId, version_no: 1, body, status: 'approved', approval_request_id: request, created_by: pm, created_at: startedAt });
+      for (const [kind, who, at, detail] of [['started', pm, startedAt, {}], ['approval_requested', pm, askedAt, { requestId: request }], ['approved', owner, approvedAt, { requestId: request }]] as const) {
+        rows.add('project_document_events', { id: id(), document_id: documentId, version_id: versionId, kind, actor_id: who, at, detail: json(detail) });
+      }
+    };
+    agreed('charter', {
+      Purpose: ['The main library is worn out: the shelving is unsafe when full, the carpet is lifting and the reading room is too dark to work in after 5 pm. This project puts that right while the library stays open.'],
+      Objectives: ['- Fit 42 bays of new shelving in the reading room.', '- Replace the carpet and the lighting in the reading room.', '- Keep the library open on every working day of the works.'],
+      'In scope': ['- Shelving, carpet, lighting and paint in the reading room.', '- Moving the reference collection out and back.', '- A reopening day.'],
+      'Not in scope': ['- The study rooms, apart from keeping them bookable.', '- New computers or a new catalogue.'],
+      'Key people': ['- Project Manager: Priya Manager', '- Owner: Omar Owner', '- Sponsor: Sam Sponsor'],
+      'Main milestones': [`- Design approved: ${longDate(day(-8))}`, `- Reading room ready: ${longDate(day(17))}`, `- Reopening day: ${longDate(day(28))}`],
+      Budget: ['MYR 120,000 from the Facilities budget, agreed with the Finance office.'],
+      'Biggest risks': ['- The shelving supplier delivers late.', '- Dust from the works sets off the smoke detectors.'],
+      'How we will know it succeeded': ['The reading room is open, every shelf is labelled, and no working day was lost.'],
+    }, 60);
+    agreed('scope', {
+      Deliverables: ['- 42 bays of oak-finish shelving, fitted and labelled.', '- New carpet and lighting in the reading room.', '- An updated floor plan that shows the step-free routes.'],
+      Included: ['- Removing the old shelving and carpet.', '- Storing the reference collection for about six weeks.', '- Signs at the side entrance during the works.'],
+      'Not included': ['- Repairs to the roof or the heating.', '- Buying new books.'],
+      'Acceptance criteria': ['- The supplier’s load test is passed for every bay.', '- The light at each desk is at least 500 lux.', '- A wheelchair user can reach every aisle.'],
+      Assumptions: ['- The periodicals store on the first floor stays empty until the reopening.', '- The fitters can work in the evenings.'],
+      Constraints: ['- The study rooms stay open through the exam period.', '- The works cost no more than MYR 120,000.'],
+    }, 120);
 
     // --- Resources and money ---
     rows.add('resource_lines', { id: id(), project_id: projectId, item_id: trolley, one_off_kind: null, description: '', quantity: '2', unit: 'items', starts_on: day(0), ends_on: day(14), notes: 'For moving the reference collection.', status: 'arranged', created_by: pm, created_at: ago(3), updated_at: ago(3) });

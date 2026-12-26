@@ -99,7 +99,8 @@ export class AnalysisTick {
   /**
    * A run that has been queued or running for more than STALLED_MINUTES never finished (a lost job or a dead worker); it is
    * marked failed so the thread's one active slot is freed, and so is its extraction run if that is still waiting. One set-based pass,
-   * then the same for AI assist requests, so the Ask panel and Drafts stop waiting and Re-answer or Regenerate are allowed again.
+   * then the same for AI assist requests, so the Ask panel and Drafts stop waiting and Re-answer or Regenerate are allowed again, and for
+   * comparisons of proposals, so that Look for repeats can be pressed again.
    */
   private async failStalled(now: Date): Promise<void> {
     // A run that still has a live job (waiting in the queue, retrying or being worked) is never stalled, however old: the queue may
@@ -118,19 +119,21 @@ export class AnalysisTick {
         WHERE status IN ('queued', 'running') AND id IN (SELECT extraction_run_id FROM stalled WHERE extraction_run_id IS NOT NULL)`,
       [now, STALLED_DETAIL, STALLED_MINUTES],
     );
-    // AI assist requests (questions, report drafts, summaries) share the queue and the same rule. A stalled request's open
-    // reservation may have reached the provider, so it stays counted as uncertain.
-    const noLiveAssistJob = hasJobs
-      ? `AND NOT EXISTS (SELECT 1 FROM ${BOSS_SCHEMA}.job j WHERE j.name = '${QUEUES.ai}' AND j.singleton_key = ai_requests.id::text AND j.state IN ('created', 'retry', 'active'))`
-      : '';
-    const stalled = await this.d.pool.query<{ id: string }>(
-      `UPDATE ai_requests SET status = 'failed', failure_code = 'stalled', failure_detail = $2, finished_at = $1
-        WHERE status IN ('queued', 'running') AND created_at < $1::timestamptz - make_interval(mins => $3) ${noLiveAssistJob}
-        RETURNING id`,
-      [now, ASSIST_STALLED_DETAIL, STALLED_MINUTES],
-    );
-    for (const { id } of stalled.rows) {
-      await markStaleReservations(this.d.pool, this.d.spend, id, ALL_ATTEMPTS);
+    // AI assist requests (questions, report drafts, summaries) and comparisons share the queue and the same rule. A stalled
+    // request's open reservation may have reached the provider, so it stays counted as uncertain.
+    for (const table of ['ai_requests', 'proposal_comparisons']) {
+      const noLiveRequestJob = hasJobs
+        ? `AND NOT EXISTS (SELECT 1 FROM ${BOSS_SCHEMA}.job j WHERE j.name = '${QUEUES.ai}' AND j.singleton_key = ${table}.id::text AND j.state IN ('created', 'retry', 'active'))`
+        : '';
+      const stalled = await this.d.pool.query<{ id: string }>(
+        `UPDATE ${table} SET status = 'failed', failure_code = 'stalled', failure_detail = $2, finished_at = $1
+          WHERE status IN ('queued', 'running') AND created_at < $1::timestamptz - make_interval(mins => $3) ${noLiveRequestJob}
+          RETURNING id`,
+        [now, ASSIST_STALLED_DETAIL, STALLED_MINUTES],
+      );
+      for (const { id } of stalled.rows) {
+        await markStaleReservations(this.d.pool, this.d.spend, id, ALL_ATTEMPTS);
+      }
     }
   }
 

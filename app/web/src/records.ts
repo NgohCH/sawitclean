@@ -2,6 +2,7 @@
  * Display helpers for authorised records (sub-project 2a). The server decides every change and returns
  * `mayAct`; these only label states and help a reviewer turn written names and dues into choices.
  */
+import { formatWhen } from './format.ts';
 import type { Meaning } from './ui/meanings.ts';
 
 export type TaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'completed' | 'cancelled';
@@ -24,6 +25,14 @@ export const RISK_STATUS_LABEL: Record<RiskStatus, string> = { open: 'Open', mit
 export const DECISION_STATUS_LABEL: Record<string, string> = { active: 'Active', superseded: 'Superseded', withdrawn: 'Withdrawn' };
 /** A proposal's review state, as the review screen words it. */
 export const REVIEW_STATUS_LABEL = { pending: 'Not reviewed', approved: 'Approved', rejected: 'Rejected' } as const;
+/** The marks on what the Project Manager decided about an AI proposal. Someone who is also the Owner or a Sponsor gets none. */
+export const ACCEPTED_BY_PM = 'Accepted by the Project Manager';
+export const REJECTED_BY_PM = 'Rejected by the Project Manager';
+/** The mark on a proposal, with who and when; null for a decision without one. */
+export function reviewMark(i: { reviewStatus: string; reviewedAs?: 'pm' | null; reviewedByName?: string | null; reviewedAt?: string | null }): string | null {
+  if (i.reviewedAs !== 'pm' || !i.reviewedByName || !i.reviewedAt) return null;
+  return `${i.reviewStatus === 'rejected' ? REJECTED_BY_PM : ACCEPTED_BY_PM}: ${i.reviewedByName}, ${formatWhen(i.reviewedAt)}`;
+}
 export const SEVERITY_LABEL: Record<Severity, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
 
 /** How each record state looks on the Work tab and the Overview: symbol, word and colour from the one table of meanings. */

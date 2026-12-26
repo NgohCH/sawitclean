@@ -428,6 +428,15 @@ describe('afterRestore', { skip: SKIP_NO_DB }, () => {
       `INSERT INTO extraction_runs (id, source_version_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'queued', $4)`,
       [w.extraction, version, ids.pm, now],
     );
+    // A queued and a running comparison of that run's proposals.
+    w.comparisonQueued = uuidv7();
+    w.comparisonRunning = uuidv7();
+    for (const [id, status] of [[w.comparisonQueued, 'queued'], [w.comparisonRunning, 'running']]) {
+      await t.pool.query(
+        `INSERT INTO proposal_comparisons (id, run_id, requested_by, item_ids, status, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, w.extraction, ids.pm, [uuidv7()], status, now],
+      );
+    }
     return w;
   }
 
@@ -465,7 +474,7 @@ describe('afterRestore', { skip: SKIP_NO_DB }, () => {
     assert.equal(result.jobs, liveJobs);
     // The note's store-source outbox row (sub-project 9) is ended too, never sent, and its waiting text file is failed
     // restored_from_backup (sub-project 9's daily task stores it again after Resume).
-    assert.deepEqual(result.work, { ai_requests: 1, analysis_runs: 1, extraction_runs: 1, storage_outbox: 1, stored_files: 1 });
+    assert.deepEqual(result.work, { ai_requests: 1, analysis_runs: 1, extraction_runs: 1, proposal_comparisons: 2, storage_outbox: 1, stored_files: 1 });
     const outbox = (await t.pool.query(`SELECT sent_at, end_reason FROM storage_outbox ORDER BY created_at, id`)).rows;
     assert.deepEqual(outbox, [{ sent_at: null, end_reason: 'restored_from_backup' }]);
 
@@ -493,6 +502,12 @@ describe('afterRestore', { skip: SKIP_NO_DB }, () => {
       const id = table === 'ai_requests' ? w.ai : table === 'analysis_runs' ? w.analysis : w.extraction;
       const r = (await t.pool.query(`SELECT status, failure_code, failure_detail, finished_at FROM ${table} WHERE id = $1`, [id])).rows[0];
       assert.deepEqual([r.status, r.failure_code, r.failure_detail], ['failed', 'restored_from_backup', 'Not run — restored from backup'], table);
+      assert.equal(new Date(r.finished_at).getTime(), now.getTime());
+    }
+    const comparisons = (await t.pool.query(`SELECT status, failure_code, failure_detail, finished_at FROM proposal_comparisons WHERE id = ANY($1)`, [[w.comparisonQueued, w.comparisonRunning]])).rows;
+    assert.equal(comparisons.length, 2);
+    for (const r of comparisons) {
+      assert.deepEqual([r.status, r.failure_code, r.failure_detail], ['failed', 'restored_from_backup', 'Not run — restored from backup']);
       assert.equal(new Date(r.finished_at).getTime(), now.getTime());
     }
     assert.equal(unavailableReason('restored_from_backup', null), 'not run — restored from backup');

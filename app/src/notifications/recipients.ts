@@ -7,7 +7,7 @@ import type { Pool, PoolClient } from 'pg';
 import { type MembershipRow, type ProjectRole, effectiveRoles } from '../projects/membership';
 import type { TriggerKind } from './planner';
 
-type Db = Pool | PoolClient;
+type Db = Pick<Pool | PoolClient, 'query'>;
 
 export interface Holder {
   userId: string;

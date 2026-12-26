@@ -281,6 +281,30 @@ describe('project AI connections over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.deepEqual((await rows(`SELECT position FROM ai_connections ORDER BY position`)).map((r) => r.position), [1, 2, 3]);
   });
 
+  test('renaming changes only the label and records the label before and after with the reason', async () => {
+    const id = (await add(pm)).body.connection.id;
+    const before = (await rows(`SELECT * FROM ai_connections WHERE id = $1`, [id]))[0];
+    const res = await pm.request('PUT', url(`/${id}/label`), { label: '  Library AI ', reason: 'Clearer name' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.connection.label, 'Library AI');
+    assert.equal(res.body.connection.state, 'ready');
+    assert.deepEqual((await rows(`SELECT * FROM ai_connections WHERE id = $1`, [id]))[0], { ...before, label: 'Library AI' });
+    assert.equal((await pm.request('GET', url())).body.connections[0].label, 'Library AI');
+    const detail = { previousLabel: 'Main key', label: 'Library AI' };
+    assert.deepEqual(await rows(`SELECT reason, detail FROM ai_connection_events WHERE action = 'renamed'`), [{ reason: 'Clearer name', detail }]);
+    assert.deepEqual((await rows(`SELECT detail FROM audit_events WHERE action = 'ai.connection_renamed' AND subject_id = $1`, [id])).map((r) => r.detail), [{ projectId, ...detail }]);
+
+    assert.equal((await pm.request('PUT', url(`/${id}/label`), { label: 'Library AI', reason: 'x' })).status, 409, 'the same label is no change');
+    for (const body of [{ label: ' ', reason: 'x' }, { label: 'y'.repeat(101), reason: 'x' }, { reason: 'x' }, { label: 'Other', reason: '' }, { label: KEY_B, reason: 'x' }]) {
+      assert.equal((await pm.request('PUT', url(`/${id}/label`), body)).status, 400, JSON.stringify(Object.keys(body)));
+    }
+    assert.equal((await pm.request('PUT', url(`/${randomUuid()}/label`), { label: 'Other', reason: 'x' })).status, 404);
+    assert.equal((await rows(`SELECT count(*)::int AS n FROM ai_connection_events WHERE action = 'renamed'`))[0].n, 1);
+    // A disabled connection can be renamed and stays disabled.
+    await pm.request('POST', url(`/${id}/disable`), { reason: 'x' });
+    assert.equal((await pm.request('PUT', url(`/${id}/label`), { label: 'Old AI', reason: 'x' })).body.connection.state, 'disabled');
+  });
+
   test('the header meter is null, not a meter without figures, while no AI settings are saved', async () => {
     const withSettings = (await pm.request('GET', `/ai/spend?projectId=${projectId}`)).body.meter;
     assert.equal(withSettings.kind, 'project');
@@ -307,6 +331,8 @@ describe('project AI connections over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal((await deputy.request('PUT', url('/order'), { ids: [id], reason: 'x' })).status, 403);
     assert.equal((await deputy.request('PUT', url(`/${id}/key`), { apiKey: KEY_B, reason: 'x' })).status, 403);
     assert.equal((await deputy.request('POST', url(`/${id}/check`), { reason: 'x' })).status, 403);
+    assert.equal((await deputy.request('PUT', url(`/${id}/label`), { label: 'New', reason: 'x' })).status, 403);
+    assert.equal((await outsider.request('PUT', url(`/${id}/label`), { label: 'New', reason: 'x' })).status, 404);
 
     assert.equal((await ann.request('GET', url())).status, 403);
     assert.equal((await outsider.request('GET', url())).status, 404);
@@ -320,6 +346,7 @@ describe('project AI connections over HTTP', { skip: SKIP_NO_DB }, () => {
     assert.equal(off.status, 403);
     assert.equal(off.body.message, 'The Administrator has not allowed projects to manage their own AI connections.');
     assert.equal((await pm.request('POST', url(`/${id}/disable`), { reason: 'x' })).status, 403);
+    assert.equal((await pm.request('PUT', url(`/${id}/label`), { label: 'New', reason: 'x' })).status, 403);
     const byAdmin = await add(admin, { label: 'By admin' });
     assert.equal(byAdmin.status, 201);
     assert.equal((await admin.request('GET', url())).body.editable, true);
@@ -334,6 +361,7 @@ describe('project AI connections over HTTP', { skip: SKIP_NO_DB }, () => {
       assert.equal((await add(admin, { label: 'Late' })).status, 403, status);
       assert.equal((await pm.request('PUT', url(`/${id}/key`), { apiKey: KEY_B, reason: 'x' })).status, 403);
       assert.equal((await pm.request('POST', url(`/${id}/check`), { reason: 'x' })).status, 403);
+      assert.equal((await pm.request('PUT', url(`/${id}/label`), { label: 'Late', reason: 'x' })).status, 403);
       assert.equal((await pm.request('PUT', url('/order'), { ids: [id], reason: 'x' })).status, 403);
       assert.equal((await pm.request('GET', url())).status, 200);
       assert.equal((await pm.request('GET', url())).body.editable, false);

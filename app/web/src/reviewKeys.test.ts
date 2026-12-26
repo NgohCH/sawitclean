@@ -39,6 +39,13 @@ test('typing in a field is never a shortcut', () => {
   assert.equal(reviewOwnsKey(field, { contains: () => true }, body, false), false);
 });
 
+test('the choices of a group let the shortcuts through; a radio of a form does not', () => {
+  const choice = '.repeats input[type="radio"]';
+  assert.equal(reviewOwnsKey(el('INPUT', [choice]), { contains: () => true }, body, false), true);
+  assert.equal(reviewOwnsKey(el('INPUT', [choice, 'form']), { contains: () => true }, body, false), false);
+  assert.equal(reviewOwnsKey(el('SELECT', ['.repeats']), { contains: () => true }, body, false), false);
+});
+
 test('a key with nothing focused counts only while no Ask panel is open', () => {
   assert.equal(reviewOwnsKey(body, root, body, false), true);
   assert.equal(reviewOwnsKey(body, root, body, true), false);

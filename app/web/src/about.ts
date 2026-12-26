@@ -54,7 +54,7 @@ export const ABOUT_FEATURES: readonly AboutFeature[] = [
     title: 'Governance',
     text: 'It is always clear who agreed to what, and why.',
     points: [
-      'Only an Owner or a Sponsor can authorise a proposal. Each authorised task has one person responsible and a due date.',
+      'An Owner or a Sponsor authorises proposals. The Project Manager may also accept what the AI proposes, unless they turn that off. Each authorised task has one person responsible and a due date.',
       'Changes to approved work are proposed and approved too.',
       'Every change is kept with who made it and when. Nothing is silently overwritten.',
       'In a project of seven or more people, the Project Manager, Owner and Sponsors must be different people.',
@@ -74,7 +74,7 @@ export const ABOUT_FEATURES: readonly AboutFeature[] = [
     title: 'Role-based access control (RBAC)',
     text: 'Your role in each project decides what you can see and do there.',
     points: [
-      'A Member works on their own tasks, a Project Manager runs the project, and an Owner or Sponsor authorises.',
+      'A Member works on their own tasks, a Project Manager runs the project, and an Owner or Sponsor authorises people’s proposals and changes.',
       'You can have a different role in each project.',
       'Audit and Oversight access is read-only and ends on a set date.',
     ],

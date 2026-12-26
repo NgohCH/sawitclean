@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
+import type { ProjectDashboard } from '../dashboard.ts';
 import { money } from '../finance.ts';
 import { plural } from '../format.ts';
 import { TASK_STATUS_LABEL, TASK_STATUS_MEANING, type TaskStatus } from '../records.ts';
@@ -38,9 +39,9 @@ const behindColumns: Column<SubProjectFigures>[] = [
  * The top of a parent's Overview main column (spec §8, 7.2): a tile row of its sub-projects (Deferred and Closed ones
  * counted apart, never as late), overdue and blocked counts and what waits for review; then items by status across the
  * open sub-projects, the five most behind and, only when the server gives them (the shared leadership), budget and
- * resource totals. `waiting` is left out (no tile) when the project's figures cannot be read.
+ * resource totals. `proposals` is null (no tile) when the project's figures cannot be read.
  */
-export function ParentOverview({ projectId, subProjects, waiting, canAuthorise }: { projectId: string; subProjects: number; waiting: number | null; canAuthorise: boolean }) {
+export function ParentOverview({ projectId, subProjects, proposals }: { projectId: string; subProjects: number; proposals: ProjectDashboard['proposals'] | null }) {
   const [view, setView] = useState<ParentOverviewView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -69,8 +70,8 @@ export function ParentOverview({ projectId, subProjects, waiting, canAuthorise }
       />
       <StatTile label="Overdue (all items)" value={String(view.overdue)} meaning={view.overdue > 0 ? 'overdue' : undefined} word={view.overdue > 0 ? 'Overdue' : undefined} href={`${base}/grid`} />
       <StatTile label="Blocked (all items)" value={String(view.blocked)} meaning={view.blocked > 0 ? 'blocked' : undefined} word={view.blocked > 0 ? 'Blocked' : undefined} href={`${base}/grid`} />
-      {waiting !== null && (
-        <StatTile {...waitingCount(waiting, canAuthorise)} value={String(waiting)} href={`${base}/shared-items`} />
+      {proposals !== null && (
+        <StatTile {...waitingCount(proposals)} href={`${base}/shared-items`} />
       )}
     </TileRow>
     <Box labelledBy="parent-totals-heading">

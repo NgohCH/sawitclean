@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { PoolClient } from 'pg';
+import { uuidv7 } from '../common/uuid7';
 import { OperationsState } from '../ops/state';
 import { releaseWithNudge, requeueRefused } from '../shared-items/fan-out';
 import { SKIP_NO_DB } from '../testing/db';
@@ -44,6 +45,24 @@ describe('trying things out in the sample project (D193)', { skip: SKIP_NO_DB },
   };
   const inside = (c: Client, projectId: string) => (role: SampleRole, method: string, path: string, body?: unknown) => c.request(method, `/sample/in/${projectId}/${role}${path}`, body);
   const inArea = async (table: string): Promise<number> => (await t.pool.query(`SELECT count(*)::int AS n FROM ${SAMPLE_SCHEMA}.${table}`)).rows[0].n;
+
+  test('the PM guide and the documents work, except the download', async () => {
+    const { projectId: p } = await open(mei);
+    const at = inside(mei, p);
+    const docs = (await at('member', 'GET', `/projects/${p}/documents`)).body.documents as Array<{ key: string; state: string }>;
+    assert.deepEqual(docs.filter((d) => d.state !== 'not_started').map((d) => [d.key, d.state]), [['charter', 'approved'], ['scope', 'approved']]);
+    const guide = (await at('pm', 'GET', `/projects/${p}/guide`)).body.guide;
+    assert.deepEqual([guide.mode, guide.phase], ['simplified', 'executing']);
+    assert.equal((await at('member', 'GET', `/projects/${p}/guide`)).status, 404);
+    const started = await at('pm', 'POST', `/projects/${p}/documents/closing_report/start`, {});
+    assert.equal(started.status, 201, JSON.stringify(started.body));
+    const asked = await at('pm', 'POST', `/projects/${p}/changes`, { kind: 'approve_document', targetKind: 'document_version', targetId: started.body.document.latest.id, terms: {} });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    assert.equal((await at('owner', 'POST', `/changes/${asked.body.request.id}/approve`, { version: 1 })).status, 200);
+    assert.equal((await at('pm', 'POST', `/projects/${p}/guide/phase`, { phase: 'closing' })).status, 200);
+    const refused = await at('pm', 'GET', `/projects/${p}/documents/charter/versions/1/export?format=docx`);
+    assert.match(refused.body.message, /^Not available in the sample project\. In a real project, you can open or download this\.$/);
+  });
 
   test('every step of the tour works for real, and nothing real changes', async () => {
     await mei.request('GET', '/sample');
@@ -195,6 +214,25 @@ describe('trying things out in the sample project (D193)', { skip: SKIP_NO_DB },
     const tom = await t.signIn('tom@example.org');
     const busy = await tom.request('POST', '/sample/open');
     assert.deepEqual([busy.status, busy.body.code, busy.body.message], [503, 'sample_busy', 'Many people are trying the sample right now. Try again in a few minutes.']);
+  });
+
+  test('repeated proposals can be settled in it, but AI is not asked to look for them', async () => {
+    const { projectId, marks } = await open(mei);
+    const pm = (method: string, path: string, body?: unknown) => inside(mei, projectId)('pm', method, `/extractions/${marks.runId}${path}`, body);
+    const { run, items } = (await pm('GET', '')).body;
+    const [kept, other] = items.filter((i: { kind: string }) => i.kind === 'action');
+    const [comparison, group] = [uuidv7(), uuidv7()];
+    await t.pool.query(`INSERT INTO ${SAMPLE_SCHEMA}.proposal_comparisons (id, run_id, item_ids, status, method, created_at) VALUES ($1, $2, $3, 'succeeded', 'ai', now())`, [comparison, marks.runId, [kept.id, other.id]]);
+    await t.pool.query(`INSERT INTO ${SAMPLE_SCHEMA}.proposal_groups (id, run_id, comparison_id, kind, status) VALUES ($1, $2, $3, 'action', 'open')`, [group, marks.runId, comparison]);
+    for (const [n, i] of [kept, other].entries()) await t.pool.query(`INSERT INTO ${SAMPLE_SCHEMA}.proposal_group_items (group_id, item_id, position) VALUES ($1, $2, $3)`, [group, i.id, n]);
+
+    const refused = await pm('POST', '/compare');
+    assert.deepEqual([refused.status, refused.body.code, refused.body.message], [403, 'not_in_sample', 'Not available in the sample project. In a real project, AI works on this and shows its sources. The sample shows finished AI results.']);
+    const settled = await pm('POST', `/groups/${group}/settle`, { sourceVersionId: run.sourceVersionId, members: [kept, other].map((i) => ({ id: i.id, editId: i.editId })), keep: kept.id });
+    assert.equal(settled.status, 200, JSON.stringify(settled.body));
+    assert.deepEqual(settled.body.items.find((i: { id: string }) => i.id === kept.id).alsoSaid.map((a: { itemId: string }) => a.itemId), [other.id]);
+    assert.equal(await inArea('proposal_groups'), 1);
+    assert.equal((await t.pool.query('SELECT 1 FROM proposal_groups')).rowCount, 0);
   });
 
   test('what the sample does not do is refused before it reaches the copy', async () => {

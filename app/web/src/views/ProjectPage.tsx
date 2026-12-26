@@ -68,6 +68,9 @@ import { FactsPanel } from '../ui/FactsPanel.tsx';
 import { TileRow } from '../ui/TileRow.tsx';
 import { Timeline } from './Timeline.tsx';
 import type { Prefs } from '../prefs.ts';
+import { DocumentPage } from './DocumentPage.tsx';
+import { ProjectDocuments } from './ProjectDocuments.tsx';
+import { PmGuide } from './PmGuide.tsx';
 import { ProjectHistory } from './ProjectHistory.tsx';
 import { LessonsSection } from './Lessons.tsx';
 import { ProjectContract } from './ProjectContract.tsx';
@@ -92,11 +95,11 @@ import { StatusRegion } from '../ui/StatusRegion.tsx';
 import { DateField } from '../ui/DateField.tsx';
 
 /** What the address shows: a tab's key (`resources/report` sits under Resources), `run`, one run's review under Proposals, or `task`, one task's page under Work. */
-export type ProjectView = 'overview' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'run' | 'task';
+export type ProjectView = 'overview' | 'guide' | 'grid' | 'sub-projects' | 'shared-items' | 'announcements' | 'resources' | 'resources/report' | 'people' | 'discussion' | 'notes' | 'proposals' | 'work' | 'drafts' | 'review' | 'settings' | 'ai' | 'feedback' | 'closing' | 'deadline-review' | 'deleted' | 'history' | 'timeline' | 'outputs' | 'documents' | 'run' | 'task';
 
 /** What the binder tabs' badges and lifecycle tabs need. */
-interface TabCounts { waiting: number; overdue: number; mayPrepare: boolean; deadlineTasks: number }
-const NO_COUNTS: TabCounts = { waiting: 0, overdue: 0, mayPrepare: false, deadlineTasks: 0 };
+interface TabCounts { waiting: number; mayDecide: number; overdue: number; mayPrepare: boolean; deadlineTasks: number }
+const NO_COUNTS: TabCounts = { waiting: 0, mayDecide: 0, overdue: 0, mayPrepare: false, deadlineTasks: 0 };
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -172,6 +175,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
       if (stale) return;
       setCounts({
         waiting: dash?.proposals?.waiting ?? 0,
+        mayDecide: dash?.proposals?.mayDecide ?? 0,
         overdue: dash?.measures.overdue ?? 0,
         mayPrepare: Boolean(closure?.mayPrepare),
         deadlineTasks: review?.tasks.length ?? 0,
@@ -195,6 +199,8 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         return true;
       } catch (e) {
         setError(errText(e, 'That did not work. Try again.'));
+        // The page may be out of date: read it again, so the open form asks for what is needed now.
+        if (e instanceof ApiError && e.status === 409) load();
         return false;
       }
     },
@@ -217,12 +223,16 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
   const isParent = project.isParent === true;
   // A person's proposal used to be linked as notes/<id>; it now sits on the Proposals tab. On a parent the Discussion is
   // its announcements space and its proposals are shared items (D144).
-  const view = projectViewFor(tab, itemId, isParent) as ProjectView;
-  const current = tabForHash(tab, itemId, isParent);
+  // The guide's address says nothing to someone it is not for, or while it is off: it shows the Overview.
+  const shownTab = tab === 'guide' && !project.guide ? 'overview' : tab;
+  const view = projectViewFor(shownTab, itemId, isParent) as ProjectView;
+  const current = tabForHash(shownTab, itemId, isParent);
   // The shared leadership of a sub-project holds its roles as copies of the parent's: they may open the parent.
   const leadsFromParent = project.memberships.some((m) => m.userId === meId && m.fromParent && m.state === 'active');
   const tabs = projectTabs({
     isParent,
+    isSubProject: Boolean(project.parent),
+    guided: Boolean(project.guide),
     roles,
     isAdmin: project.isAdmin,
     contentAllowed,
@@ -233,7 +243,7 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
     deadlineReview: counts.deadlineTasks > 0 || current === 'deadline-review',
     deadlineTasks: counts.deadlineTasks,
     mayViewAi: mayViewAiTab(roles, project.isAdmin),
-    waiting: counts.waiting,
+    waiting: counts.mayDecide,
     overdue: counts.overdue,
   });
   // The project's current people, for choosing assignees, requesters and responsible people.
@@ -299,6 +309,17 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
         <Notice tone="warning" live={false}>{copiedWait} <a href={`${base}/proposals`}>Proposals</a>. {PROPOSALS_START}</Notice>
       )}
       {view === 'overview' && <Overview project={project} act={act} contentAllowed={contentAllowed} leadsFromParent={leadsFromParent} loadFailures={loadFailures} onPropose={(p) => { setProposePrefill(p); window.location.hash = `#/projects/${project.id}/proposals`; }} />}
+      {view === 'guide' && (
+        <PmGuide
+          project={project}
+          onMode={(words, on) => {
+            setNotice(words);
+            // Off: the Overview takes this page's place, so focus goes to the project's name.
+            if (!on) titleHeading.current?.focus();
+            load();
+          }}
+        />
+      )}
       {view === 'grid' && isParent && contentAllowed && <ParentGrid projectId={project.id} />}
       {view === 'sub-projects' && isParent && contentAllowed && <SubProjects project={project} />}
       {view === 'shared-items' && isParent && contentAllowed && <SharedItems project={project} />}
@@ -342,6 +363,9 @@ export function ProjectPage({ projectId, tab, meId, itemId, runId, prefs, prefsR
           }}
         />
       )}
+      {view === 'documents' && contentAllowed && (itemId
+        ? <DocumentPage key={itemId} projectId={project.id} documentKey={itemId} approves={roles.some((r) => r === 'owner' || r === 'sponsor')} onChanged={load} />
+        : <ProjectDocuments projectId={project.id} guideMode={project.guide?.mode} onChanged={load} />)}
       {view === 'ai' && mayViewAiTab(roles, project.isAdmin) && <ProjectAi projectId={project.id} mayViewUsage={mayViewAiUsage(roles)} />}
       {view === 'deleted' && project.inspectDeleted && <DeletedItemsList projectId={project.id} />}
       {view === 'resources' && <Resources projectId={project.id} roles={roles} status={project.status} />}
@@ -750,8 +774,8 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
     <>
       {showsSetupBox(project) && <SetupBox project={project} act={act} />}
       {opened && formOffered && <ManageForm key={opened} formKey={opened} actions={actions} project={project} closure={closure} act={act} run={run} onDone={close} />}
-      {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} waiting={dashboard.d ? (dashboard.d.proposals?.waiting ?? 0) : null} canAuthorise={isOS} />}
-      {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} canAuthorise={isOS} />}
+      {isParent && contentAllowed && <ParentOverview projectId={project.id} subProjects={project.subProjectCount ?? 0} proposals={dashboard.d?.proposals ?? null} />}
+      {!isParent && contentAllowed && <OverviewTiles base={base} reads={reads} dashboard={dashboard} today={today} />}
       {(!isParent || extras) && (
         <Box title={OVERVIEW_LABELS.needsYou}>
           {reads.attentionError ? (
@@ -788,7 +812,7 @@ function Overview({ project, act, contentAllowed, leadsFromParent, loadFailures,
  * each linked to the list it counts; then the notes the Tasks box had (cancelled tasks, milestones, estimated effort).
  * Overdue and Waiting for review come from the project's figures and are left out when those cannot be read.
  */
-function OverviewTiles({ base, reads, dashboard, today, canAuthorise }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string; canAuthorise: boolean }) {
+function OverviewTiles({ base, reads, dashboard, today }: { base: string; reads: OverviewReads; dashboard: DashboardState; today: string }) {
   const { tasks, tasksError, milestones } = reads;
   if (tasksError) return <Notice tone="error">{tasksError}</Notice>;
   if (tasks === null) return <p className="loading">Loading</p>;
@@ -798,7 +822,6 @@ function OverviewTiles({ base, reads, dashboard, today, canAuthorise }: { base: 
   const due = dueWithin(tasks, today, 14).length;
   const d = dashboard.d;
   const overdue = d?.measures.overdue ?? 0;
-  const waiting = d?.proposals?.waiting ?? 0;
   const lines = milestones ? overviewMilestoneLines(milestones) : null;
   return (
     <>
@@ -822,7 +845,7 @@ function OverviewTiles({ base, reads, dashboard, today, canAuthorise }: { base: 
           <StackedBar parts={taskStatusParts(tasks)} />
         </StatTile>
         {d && <StatTile label={OVERVIEW_LABELS.overdue} value={String(overdue)} meaning={overdue > 0 ? 'overdue' : undefined} word={overdue > 0 ? 'Overdue' : undefined} href={`${base}/work`} />}
-        {d && <StatTile {...waitingCount(waiting, canAuthorise)} value={String(waiting)} href={`${base}/proposals`} />}
+        {d && <StatTile {...waitingCount(d.proposals)} href={`${base}/proposals`} />}
         <StatTile label={OVERVIEW_LABELS.dueTiles} value={String(due)} meaning={due > 0 ? 'dueSoon' : undefined} word={due > 0 ? 'Due soon' : undefined} href={`${base}/work`} />
       </TileRow>
       {cancelled > 0 && <p className="meta">{cancelled} cancelled, not counted.</p>}

@@ -23,7 +23,7 @@ const FIELD_WORDS = { text: 'wording', owner: 'owner', due: 'due' } as const;
 export function correctionLine(c: Correction): string {
   const parts = c.changed.map((f) => (f === 'type' ? `type ${kindWord(c.from.kind)} → ${kindWord(c.to.kind)}` : FIELD_WORDS[f]));
   const who = c.role ? `${c.by} (${c.role})` : c.by;
-  return `${stamp(c.at)} · ${who} changed ${parts.length > 0 ? parts.join(', ') : 'nothing that shows'}`;
+  return `${stamp(c.at)} · ${who} changed ${parts.length > 0 ? parts.join(', ') : 'nothing that shows'}${c.combinedFrom ? ` · Combined from ${c.combinedFrom} proposals` : ''}`;
 }
 
 /** "21 Nov 2026 16:40 · AI (gpt-6.1-sol) proposed: Task, "…", owner not stated, due 5 Dec 2026"; `at` is when the run made it. */

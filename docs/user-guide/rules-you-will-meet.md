@@ -111,7 +111,21 @@ If you open a page you are not allowed to see, Kainow shows your Home with the m
 ## Authorising proposals
 
 > **Kainow says:** "Only the Owner or a Sponsor can approve or reject proposals, and only while the project is Planned or Active."\
-> **Why:** authorising is the Owner's and Sponsors' power. The AI, Members, Project Managers and Administrators propose; they do not authorise. The exception is a Project Manager who also holds the Owner or a Sponsor role in a small team.
+> **Why:** this message is about what people propose, and imported tasks. Authorising these is the Owner's and Sponsors' power. Members, Project Managers and Administrators do not have it. The exception is a Project Manager who also holds the Owner or a Sponsor role in a small team.
+
+> **Kainow says:** "Only the Project Manager, the Owner or a Sponsor can accept or reject AI proposals, and only while the project is Planned or Active."\
+> **Why:** a Deputy or a Member can read AI proposals but not decide on them.
+
+> **Kainow says:** "In this project only the Owner or a Sponsor can accept or reject AI proposals."\
+> **Why:** the Owner or a Sponsor turned off the Project Manager's right to accept AI proposals in this project.\
+> **Who can help:** the Owner or a Sponsor. They can accept the proposal, or turn the setting on again (see [Project settings](18-project-settings.md#approvals)).
+
+> **Kainow says:** "This proposal was changed after you opened it. Check its wording, then authorise it again."\
+> **Why:** someone corrected the proposal while your page was open. Kainow does not let you authorise words you have not seen.
+
+> **Kainow says:** "These proposals changed while you were looking. The list now shows them as they are."\
+> **Why:** someone else decided on, or changed, a proposal in the group of repeats.\
+> **What to do:** look at the group again, then choose.
 
 > **Kainow says:** "Nothing can be authorised while the project is a Draft. …"\
 > **Why:** a Draft is still being set up. Proposals can be authorised once it is Planned or Active.
@@ -121,7 +135,7 @@ If you open a page you are not allowed to see, Kainow shows your Home with the m
 > **What to do:** fill the role on the **People** tab.
 
 > **Kainow says:** "Waiting for … more approval. Another Owner or Sponsor can approve it …" (the ending depends on the screen)\
-> **Why:** your project needs more than one approval. One is the default; your Administrator can require two or three. Each approval must come from a different person.
+> **Why:** your project needs more than one approval. One is the default; your Administrator can require two or three. Each approval must come from a different person. For an AI proposal, the Project Manager's approval counts as one.
 
 > **Kainow says:** "Not enough approvers: needs …, the project has …"\
 > **Why:** the project needs more approvals than it has Owners and Sponsors.\
@@ -299,8 +313,11 @@ See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
 > **Why:** every AI request must fit within the spending limits of the organisation, the project and, where one is set, the person. A blank or zero limit means no allowance, never unlimited. Spending is counted per calendar month (and per day, if a daily limit is set), in UTC+8.\
 > **Who can help:** an Enterprise Administrator, or the project's Owner or Sponsor if the Administrator lets projects set their own limits.
 
-> **Kainow says:** "This note is long. Kainow will read it in about … parts. Each part uses some of the AI allowance."\
-> **Why:** a note of more than 50,000 characters is too long for one AI request. Each part is a request of its own and must fit within the same spending limits.
+> **Kainow says:** "This note is long. Kainow will read it in about … parts. Each part, and looking for repeats, uses some of the AI allowance."\
+> **Why:** a note of more than 50,000 characters is too long for one AI request. Each part is a request of its own and must fit within the same spending limits. So is looking for repeats.
+
+> **Kainow says:** "Compared by wording only: …", followed by a reason such as "the AI allowance is used up."\
+> **Why:** the AI could not look for repeats, so Kainow compared the words itself. Similar words can mean opposite things. Read each proposal before you choose. See [Repeats](08-proposals-and-authorising.md#repeats).
 
 > **Kainow says:** "Stopped after … of … parts. … What was found so far is kept."\
 > **Why:** a limit was reached, or the AI service did not answer, partway through a long note.\
@@ -342,6 +359,8 @@ While a project is **Deferred** or **Closed**, it is read-only. Most messages en
 
 > **Kainow says:** "Approval counts are set by the Administrator."
 
+> **Kainow says:** "Only an Owner or Sponsor can say whether the Project Manager may accept and reject AI proposals."
+
 > **Kainow says:** "The reporting currency is fixed once figures exist."
 
 > **Kainow says:** "Only an Enterprise Administrator can move a project to another owning department."
@@ -372,7 +391,10 @@ The tables below show Kainow's defaults. Some depend on settings your Administra
 | Submit notes for review | Members |
 | Correct an AI proposal | Project Manager, Owner, Sponsor |
 | Propose a task, Propose something | Anyone with a role in the project |
-| Authorise or reject a proposal | Owner, Sponsor |
+| Look for repeats among AI proposals | Project Manager, Deputy, Owner, Sponsor |
+| Authorise or reject an AI proposal; keep one of a group of repeats | Owner, Sponsor; Project Manager, unless the Owner or a Sponsor turned that off |
+| Authorise or reject a person's proposal | Owner, Sponsor |
+| Turn on or off the Project Manager's right to accept AI proposals | Owner, Sponsor |
 | Propose a change to a task (its estimate and milestone mark included), add a subtask, propose cancellation | The assignee, Project Manager, Deputy, Owner, Sponsor |
 | Approve or reject a change | Owner, Sponsor |
 | How many approvals are needed | 1 by default; 2 or 3 if the Administrator sets it† |

@@ -9,7 +9,7 @@ Besides proposing records from notes, Kainow's AI can:
 - **answer questions** about the project, from what you are allowed to read;
 - **draft reports**: a status report, a decisions and actions log, a risk summary, a specification, or a free-form draft.
 
-Everything the AI writes is labelled as AI output and is never official until a person approves it. Every AI request counts against spending limits.
+Everything the AI writes is labelled as AI output and is never official until a person approves it. Every AI request counts against spending limits. Looking for repeated proposals is an AI request too (see [Repeats](08-proposals-and-authorising.md#repeats)).
 
 AI that reads notes and discussions to propose records is covered in [Proposals and authorising](08-proposals-and-authorising.md), [Notes and minutes](11-notes-and-minutes.md) and [Discussion and meetings](12-discussion-and-meetings.md).
 
@@ -104,8 +104,8 @@ The **AI** tab shows how the project uses AI. Three boxes:
 
 - **Connections**: "Each connection is one approved model with one of this project's own keys. AI requests try them in this order and move on to the next when one is unavailable."
   - Each has a **State**: **Ready**, **Unchecked**, **Key rejected**, **Disabled**, **Model withdrawn**, **Waiting for the protected key**, or **Key unreadable — enter it again**.
-  - **Add a connection**: choose an approved model, give a **Label** and the **API key**, and a **Reason**. The key is checked at once, stored encrypted, and never shown again.
-  - Rows have **Move up** / **Move down** (the order), **Replace key**, **Check key**, **Disable** and **Enable**. A connection cannot be deleted, only disabled.
+  - **Add a connection**: choose an approved model, give the **API key** and a **Reason**. The **Label** starts as the approved name of the model; type over it if you want another name. The key is checked at once, stored encrypted, and never shown again.
+  - Rows have **Move up** / **Move down** (the order), **Replace key**, **Rename** (a new label, with a reason), **Check key**, **Disable** and **Enable**. A connection cannot be deleted, only disabled.
 - **Limits**: the project's **Monthly limit in MYR**, an optional **Daily limit**, an optional **Limit for each person in this project, per month**, and the attempts and wait per request. A project may only lower the last two below the organisation's values. "Blank or zero means no allowance, never unlimited." A project with no limits saved has no AI allowance.
 - **Usage**: this month's and today's confirmed, uncertain and reserved amounts, by person, by kind of work and by connection. Counts and amounts only, never a prompt or answer. Usage is visible to the Project Manager, the Owner and Sponsors, but not to Deputies.
 

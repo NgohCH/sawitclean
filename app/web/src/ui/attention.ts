@@ -25,6 +25,7 @@ export const KIND_GROUP: Record<NeedsYouItem['kind'], AttentionGroup> = {
   resources: 'dueSoon',
   due_soon: 'dueSoon',
   risk_review: 'dueSoon',
+  document: 'dueSoon',
 };
 
 /** The groups in order Overdue, Review and decisions, Blocked, Due soon; empty groups are dropped; items keep their order. */

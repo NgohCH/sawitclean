@@ -2,6 +2,8 @@
 
 *The words you meet on Kainow's screens, in alphabetical order.*
 
+**Accepted by the Project Manager.** The mark on a record that the AI proposed and the Project Manager accepted, without an Owner or Sponsor. The **Work** tab can show only these.
+
 **Accountable person.** The one person a task is assigned to. Every task has exactly one; work for several people is split into subtasks.
 
 **Active.** The status of a project where work is under way. Tasks move, questions are answered and risks are managed only while a project is Active. A role is also **Active** once it has started and has not ended or been put on hold.
@@ -14,13 +16,15 @@
 
 **Audit, Oversight.** Time-limited, read-only access to one project, given to someone for a stated purpose. It is approved by an Enterprise Administrator, the Owner or a Sponsor, and never by the person themself.
 
-**Authorise.** To turn a proposal into an authorised record. Only the Owner or a Sponsor can authorise. Where a project needs more than one approval, each must come from a different person.
+**Authorise.** To turn a proposal into an authorised record. The Owner or a Sponsor can authorise every proposal. The Project Manager can authorise what the AI proposed, unless the Owner or a Sponsor turned that off. Where a project needs more than one approval, each must come from a different person.
 
 **Awaiting Membership.** A label on a task whose assignee has been invited but has not yet accepted. The task cannot be started until they accept, and meanwhile only the Project Manager or a Deputy can complete it. Its due date still counts.
 
 **Blocked.** A task status: the work cannot continue. Blocking asks for a reason and does not move the due date.
 
 **Change history.** The list of corrections made to an AI proposal, ending with what the AI first wrote.
+
+**Charter.** The document that says why a project exists, what it should achieve and who decides. See [Documents and the PM guide](27-documents-and-pm-guide.md).
 
 **Closed.** A project that has finished, with an outcome of **Delivered**, **Partially Delivered** or **Abandoned**. It is read-only. Only the Owner or a Sponsor can reopen it.
 
@@ -37,6 +41,8 @@
 **Department.** Each project has one **owning department** and may have **contributing departments**. Your own department, chosen on My profile, is for information only and gives no access.
 
 **Deputy Project Manager.** Helps the Project Manager. A Deputy can move any task, reopen tasks, moderate discussion and prepare deadline reviews. A project may have several.
+
+**Document.** Something the project agrees in writing, such as its charter or scope statement. An Owner or Sponsor approves one exact version. Files and reports the project produces are outputs, not documents.
 
 **Draft.** A project being set up. People can be appointed and notes added, but nothing can be authorised.
 
@@ -100,7 +106,9 @@
 
 **Planned.** A project whose required people have all accepted. Proposals can be authorised from here on.
 
-**Project Manager.** Runs the project day to day. There is exactly one per project. The person who creates a project becomes its first Project Manager, except for the organisation's very first project, whose roles the Administrator appoints.
+**PM guide.** A checklist for the Project Manager, phase by phase: **Simplified** or **Complete**. It is advice, and only the Project Manager and Deputies see it.
+
+**Project Manager.** Runs the project day to day, and can accept or reject what the AI proposes unless the Owner or a Sponsor turned that off. There is exactly one per project. The person who creates a project becomes its first Project Manager, except for the organisation's very first project, whose roles the Administrator appoints.
 
 **Proposal.** Something suggested for the project, by the AI from notes or discussion, or by a person (**Propose something**). It becomes a record only when authorised.
 
@@ -108,9 +116,13 @@
 
 **Repeating task.** A task that comes back on a rule, such as every Monday. The Owner or a Sponsor authorises it once, and a daily job makes each copy as an ordinary task a set number of working days before it is due. See [Repeating tasks](07-tasks-and-subtasks.md#repeating-tasks).
 
+**Repeats, group of repeats.** AI proposals that say the same thing, shown together so that you can keep one and reject the others. See [Repeats](08-proposals-and-authorising.md#repeats).
+
 **Reschedule.** When forecasts differ from approved dates, the Project Manager, a Deputy, the Owner or a Sponsor can send the new dates as one batch for the Owner or a Sponsor to approve.
 
 **Reviews.** The page listing everything waiting for your review or decision. The number beside it in the side menu counts them.
+
+**Scope statement.** The document that says what a project includes, what it does not, and how its results are judged complete.
 
 **Session.** The time you stay signed in. It ends after 30 minutes without use (with a warning 2 minutes before), and in any case 12 hours after you sign in.
 
